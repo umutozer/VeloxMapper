@@ -18,25 +18,25 @@
   justify-content: center;
   flex-shrink: 0;
   border-radius: 7px;
-  background: linear-gradient(145deg, #1d2b49 0%, #111a2e 100%);
+  background: #18181b;
   color: #fff;
-  box-shadow: 0 1px 2px rgba(17, 26, 46, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .mark svg {
-  color: #7fb0ff;
+  color: #6ea2ff;
 }
 
 :global([data-theme="dark"]) .mark {
-  background: linear-gradient(145deg, #2a3f6e 0%, #1a2a4d 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  background: #1c1c20;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 .text {
   font-family: var(--font-display), var(--font-sans), sans-serif;
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: 16.5px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   color: var(--fg-strong);
 }
 
@@ -53,11 +53,11 @@
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  padding: 4px 7px;
-  border-radius: var(--radius-pill);
+  color: var(--fg-muted);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  padding: 4px 6px;
+  border-radius: 5px;
 }
 
 @media (max-width: 420px) {

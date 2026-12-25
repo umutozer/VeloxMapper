@@ -50,6 +50,11 @@
   border-left: 1px solid var(--border);
 }
 
+/* display: flex, hidden özniteliğinin varsayılan gizlemesini ezer; katlanan bölüm açıkça gizlenir */
+.list[hidden] {
+  display: none;
+}
+
 .link {
   display: flex;
   align-items: center;

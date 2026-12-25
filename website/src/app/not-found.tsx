@@ -25,7 +25,7 @@ export default function NotFound() {
         }}
       >
         <p style={{ fontFamily: "var(--font-mono)", color: "var(--accent-text)", fontWeight: 600 }}>404</p>
-        <h1 style={{ fontFamily: "var(--font-display)", fontSize: "2.2rem", fontWeight: 800, letterSpacing: "-0.03em", color: "var(--fg-strong)" }}>
+        <h1 style={{ fontFamily: "var(--font-display)", fontSize: "2.2rem", fontWeight: 700, letterSpacing: "-0.03em", color: "var(--fg-strong)" }}>
           Aradığınız sayfa bulunamadı.
         </h1>
         <p style={{ color: "var(--fg-muted)", fontSize: "1.05rem" }}>

@@ -1,12 +1,32 @@
 .footer {
   border-top: 1px solid var(--border);
-  background: var(--bg-subtle);
+  background: var(--bg);
 }
 
+/* Sayfa rayları alt bilgide de devam eder */
 .inner {
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 56px 24px 28px;
+  padding: 56px 40px 28px;
+  border-inline: 1px solid var(--border);
+}
+
+@media (max-width: 1248px) {
+  .inner {
+    border-inline: 0;
+  }
+}
+
+@media (max-width: 1024px) {
+  .inner {
+    padding: 48px 32px 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .inner {
+    padding: 40px 18px 22px;
+  }
 }
 
 .top {
@@ -30,9 +50,9 @@
 
 .brandName {
   font-family: var(--font-display), var(--font-sans), sans-serif;
-  font-weight: 800;
+  font-weight: 650;
   font-size: 16px;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   color: var(--fg-strong);
 }
 
@@ -53,10 +73,13 @@
 }
 
 .colTitle {
-  margin-bottom: 12px;
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--fg-strong);
+  margin-bottom: 14px;
+  font-family: var(--font-mono), monospace;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
 }
 
 .list {

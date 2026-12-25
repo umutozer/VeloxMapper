@@ -4,9 +4,9 @@
   gap: 12px;
   width: 100%;
   max-width: 420px;
-  height: 50px;
-  padding: 0 10px 0 16px;
-  border: 1px solid var(--border-strong);
+  height: 46px;
+  padding: 0 7px 0 14px;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
@@ -15,7 +15,7 @@
 }
 
 .box:hover {
-  border-color: var(--accent-border);
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
 }
 
@@ -27,13 +27,14 @@
 
 .cmd {
   padding: 0 !important;
+  border: 0 !important;
   background: none !important;
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14.5px;
+  font-size: 14px;
   color: var(--fg-strong);
 }
 
@@ -46,6 +47,7 @@
   flex-shrink: 0;
   border-radius: var(--radius-sm);
   color: var(--fg-subtle);
+  border: 1px solid var(--border);
   background: var(--bg-subtle);
 }
 
