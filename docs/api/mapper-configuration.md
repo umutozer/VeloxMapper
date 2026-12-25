@@ -127,6 +127,7 @@ Açık eşleme kayıtlarını (`ReverseMap` ile üretilenler ve ilk kullanımda 
 | --- | --- |
 | `IVeloxDiagnosticsSink? DiagnosticsSink { get; }` | Etkin teşhis hedefi (`cfg.DiagnosticsSink` veya `ILoggerFactory` üzerinden oluşturulan). |
 | `bool IgnoreNullValues { get; }` | `cfg.PatchMapping.IgnoreNullValues` değeri. |
+| `int MaxMappingDepth { get; }` | `cfg.MaxMappingDepth` değeri; `0` ise sınır yoktur. |
 
 ## Yapılandırma seçenekleri (cfg)
 
@@ -195,6 +196,7 @@ var config = new MapperConfiguration(cfg =>
 | Üye | Açıklama |
 | --- | --- |
 | `PatchMapping.IgnoreNullValues` | `true` ise `Map(source, destination)` çağrılarında `null` kaynak değerler hedefe yazılmaz. Bkz. [Null Yönetimi](../null-handling.md#patch-için-null-değerleri-atlamak). |
+| `MaxMappingDepth` | Tek bir `Map` çağrısında izin verilen en büyük iç içe eşleme derinliği (kök nesne 1. kat). Aşılırsa `VeloxMappingDepthException` fırlatılır; veri kırpılmaz. Varsayılan `0` (sınır yok); negatif değer `ArgumentOutOfRangeException` fırlatır. Bkz. [Döngüsel Referanslar](../circular-references.md#maxmappingdepth-isteğe-bağlı-sınır). |
 | `DiagnosticsSink` | Teşhis olayları için log hedefi. Bkz. [Teşhis](../diagnostics.md#diagnosticssink). |
 | `NamingConvention` | Taraf bazlı kural verilmemişse her iki tarafa uygulanan isimlendirme kuralı. |
 | `AddCustomConverter<TSource, TDestination>(ITypeConverter<,> \| IVeloxTypeConverter<,>)` | `CreateMap<TSource, TDestination>().ConvertUsing(converter)` kısayolu. |

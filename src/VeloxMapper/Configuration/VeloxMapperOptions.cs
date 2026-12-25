@@ -46,6 +46,27 @@ public class VeloxMapperOptions : IMapperConfigurationExpression
     /// <summary>Mevcut nesneye eşleme seçenekleri.</summary>
     public PatchMappingOptions PatchMapping { get; } = new();
 
+    private int _maxMappingDepth;
+
+    /// <summary>
+    /// Tek bir <c>Map</c> çağrısında izin verilen en büyük iç içe eşleme derinliği (kök nesne 1. kattır).
+    /// Sınır aşılırsa veri sessizce kırpılmaz; <see cref="VeloxMapper.Exceptions.VeloxMappingDepthException"/> fırlatılır.
+    /// Varsayılan: <c>0</c> (sınır yok; yalnızca her zaman açık olan yığın koruması çalışır).
+    /// </summary>
+    /// <remarks>
+    /// Güvenilmeyen kaynaktan gelen veriyi eşleyen uygulamalarda (ör. web API) makul bir değer verin. Sayaç çalışma
+    /// zamanındaki iç içe eşleme çağrılarını sayar: kendine referans veren türlerde ve <c>context.Mapper.Map</c> çağıran
+    /// resolver/converter/action yollarında her kat bir sayılır; üst ifadeye gömülen (özyinelemesiz, en çok iki katlık)
+    /// alt türler ayrıca sayılmaz. <c>CreateMap(...).MaxDepth(n)</c> ayarından bağımsızdır: o, sınırın altını
+    /// <c>null</c> bırakır; bu ise hata verir.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Değer negatifse.</exception>
+    public int MaxMappingDepth
+    {
+        get => _maxMappingDepth;
+        set => _maxMappingDepth = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), "MaxMappingDepth negatif olamaz; sınırı kapatmak için 0 verin.");
+    }
+
     /// <summary>İfade üretimi ve teşhis olayları için isteğe bağlı log hedefi.</summary>
     public IVeloxDiagnosticsSink? DiagnosticsSink { get; set; }
 

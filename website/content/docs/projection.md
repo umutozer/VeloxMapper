@@ -315,6 +315,6 @@ Projeksiyon ifadesinin kendisini görmek için `query.Expression.ToString()` kul
 | `EnableNullPropagationForQueryMapping` varsayılanı | `false` | `true` |
 | Rekürsif model, `MaxDepth` yok | Derin/sonsuz ifade | `VeloxProjectionException` |
 | `query.ProjectTo<T>(mapper)` kısayolu | Yok | Var |
-| Polimorfik projeksiyon (`Include`) | Desteklenir | 6.1.0'da desteklenmez |
+| Polimorfik projeksiyon (`Include`) | Desteklenir | 6.2.0'da desteklenmez |
 
 Tüm farklar için [Davranış Farkları](./behavior-differences.md) sayfasına bakın.

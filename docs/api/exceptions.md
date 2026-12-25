@@ -15,6 +15,7 @@ VeloxMapper'ın kendi istisnaları `VeloxMapper.Exceptions` namespace'indedir ve
 System.Exception
 └── VeloxException (abstract)
     ├── VeloxMappingException
+    │   └── VeloxMappingDepthException
     ├── VeloxConfigurationException
     │   └── VeloxAmbiguousConstructorException
     ├── VeloxValidationException
@@ -42,6 +43,7 @@ catch (VeloxException ex)
 | İstisna | Ne zaman | Tipik neden |
 | --- | --- | --- |
 | `VeloxMappingException` | `Map` çağrısı sırasında | Resolver, converter, `MapFrom` fonksiyonu veya bir dönüşüm hata fırlattı; soyut hedef için `Include` eşlemesi yok; resolver örneği oluşturulamadı. |
+| `VeloxMappingDepthException` | `Map` çağrısı sırasında | Nesne grafiği çok derin: iç içe eşleme iş parçacığının yığınını tüketmek üzere ya da `cfg.MaxMappingDepth` sınırı aşıldı. |
 | `VeloxConfigurationException` | `MapperConfiguration` oluşturulurken veya bir tür çifti ilk kez derlenirken | Aynı tür çifti iki kez tanımlandı; tür çifti eşlenemiyor; `ForPath` yolu geçersiz; `NullSubstitute` değeri dönüştürülemiyor; dönüştürücü beklenen arayüzü uygulamıyor. |
 | `VeloxAmbiguousConstructorException` | Bir tür çifti ilk kez derlenirken | Hedef türün hiçbir kurucusu kaynaktan çözülemiyor veya birden fazla `[VeloxConstructor]` var. |
 | `VeloxValidationException` | `AssertConfigurationIsValid()` çağrısında | Eşlenmemiş hedef/kaynak üyeler, çözülemeyen kurucular, dönüştürülemeyen üye türleri. |
@@ -62,6 +64,42 @@ VeloxMappingException: Eşleştirme hatası: Order -> OrderDto (üye: CustomerNa
 `MapFrom` ifadelerindeki ara üyeler null-güvenli olduğu için bu hata genellikle fonksiyon tabanlı `MapFrom`, resolver veya converter içindeki koddan gelir.
 
 AutoMapper karşılığı: `AutoMapperMappingException`.
+
+## VeloxMappingDepthException
+
+```csharp
+public class VeloxMappingDepthException : VeloxMappingException
+{
+    public Type? SourceType { get; }
+    public Type? DestinationType { get; }
+}
+```
+
+Eşlenen nesne grafiği güvenle işlenemeyecek kadar derin olduğunda fırlatılır. İki durumda oluşur:
+
+- **Yığın koruması (her zaman açık):** İç içe eşleme iş parçacığının yığınını tüketmek üzeredir. Eşleme devam etseydi süreç, yakalanamayan bir yığın taşmasıyla sonlanacaktı.
+- **`cfg.MaxMappingDepth`:** Yapılandırılan iç içe eşleme derinliği aşılmıştır.
+
+```text
+VeloxMappingDepthException: Eşleştirme durduruldu: nesne grafiği çok derin (Category -> CategoryDto). İç içe eşleme derinliği yapılandırılan MaxMappingDepth sınırını (64) aştı. ...
+```
+
+`SourceType` ve `DestinationType`, eşlemenin kesildiği andaki tür çiftidir. İstisna başka bir istisnaya sarmalanmaz; resolver ya da converter içinden yapılan `context.Mapper.Map` çağrılarından da olduğu gibi yukarı taşınır. İstisnadan sonra aynı mapper kullanılmaya devam edebilir.
+
+`catch (VeloxMappingException)` yazan mevcut kod bu istisnayı da yakalar. Yalnızca bu durumu ayırmak için daha özel `catch` bloğunu öne koyun:
+
+```csharp
+try
+{
+    return Results.Ok(mapper.Map<CategoryDto>(input));
+}
+catch (VeloxMappingDepthException)
+{
+    return Results.BadRequest("Gönderilen veri çok derin.");
+}
+```
+
+AutoMapper karşılığı yoktur. Bkz. [Döngüsel Referanslar](../circular-references.md#çok-derin-grafikler).
 
 ## VeloxConfigurationException
 

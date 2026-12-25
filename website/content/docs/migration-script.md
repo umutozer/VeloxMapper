@@ -30,7 +30,7 @@ pwsh ./migrate-from-automapper.ps1 -Path ./src
 | Parametre | Tür | Varsayılan | Açıklama |
 | --- | --- | --- | --- |
 | `-Path` | `string` | `.` (geçerli klasör) | Taranacak kök klasör. Alt klasörler özyinelemeli taranır. |
-| `-Version` | `string` | `6.1.0` | Proje dosyalarına yazılacak VeloxMapper paket sürümü (`x.y.z` veya `x.y.z-önek` biçiminde olmalıdır). |
+| `-Version` | `string` | `6.2.0` | Proje dosyalarına yazılacak VeloxMapper paket sürümü (`x.y.z` veya `x.y.z-önek` biçiminde olmalıdır). |
 | `-DryRun` | `switch` | kapalı | Dosyaları değiştirmeden yalnızca değişecek dosyaları ve uyarıları listeler. |
 
 Taramada `bin`, `obj`, `.git`, `.vs` ve `node_modules` klasörleri atlanır. `packages` adlı klasörler yalnızca NuGet paket klasörüyse (`repositories.config` veya `.nupkg` içeriyorsa) atlanır; kaynak kod içeren aynı adlı klasörler taranır.
@@ -51,11 +51,11 @@ Taranan dosyalar: `*.csproj`, `*.fsproj`, `*.vbproj`, `Directory.Packages.props`
 
 | Önce | Sonra |
 | --- | --- |
-| `<PackageReference Include="AutoMapper" Version="13.0.1" />` | `<PackageReference Include="VeloxMapper" Version="6.1.0" />` |
-| `<PackageReference Include="AutoMapper" PrivateAssets="all" Version="13.0.1" />` | `<PackageReference Include="VeloxMapper" PrivateAssets="all" Version="6.1.0" />` |
-| `<PackageVersion Include="AutoMapper" Version="13.0.1" />` | `<PackageVersion Include="VeloxMapper" Version="6.1.0" />` |
+| `<PackageReference Include="AutoMapper" Version="13.0.1" />` | `<PackageReference Include="VeloxMapper" Version="6.2.0" />` |
+| `<PackageReference Include="AutoMapper" PrivateAssets="all" Version="13.0.1" />` | `<PackageReference Include="VeloxMapper" PrivateAssets="all" Version="6.2.0" />` |
+| `<PackageVersion Include="AutoMapper" Version="13.0.1" />` | `<PackageVersion Include="VeloxMapper" Version="6.2.0" />` |
 | `<PackageReference Include="AutoMapper" />` (merkezi sürüm yönetimi) | `<PackageReference Include="VeloxMapper" />` |
-| `<package id="AutoMapper" version="..." />` | `<package id="VeloxMapper" version="6.1.0" />` |
+| `<package id="AutoMapper" version="..." />` | `<package id="VeloxMapper" version="6.2.0" />` |
 | `AutoMapper.Extensions.Microsoft.DependencyInjection` | Kaldırılır (VeloxMapper'da yerleşik) |
 | `AutoMapper.Extensions.EnumMapping` | Kaldırılır (VeloxMapper'da yerleşik) |
 
@@ -136,7 +136,7 @@ Sonraki adımlar:
    <ItemGroup>
 -    <PackageReference Include="AutoMapper" Version="13.0.1" />
 -    <PackageReference Include="AutoMapper.Extensions.Microsoft.DependencyInjection" Version="12.0.1" />
-+    <PackageReference Include="VeloxMapper" Version="6.1.0" />
++    <PackageReference Include="VeloxMapper" Version="6.2.0" />
    </ItemGroup>
 --- a/src/Shop.Api/Program.cs
 +++ b/src/Shop.Api/Program.cs

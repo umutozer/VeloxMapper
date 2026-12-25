@@ -9,6 +9,32 @@ order: 30
 
 Bu sayfa VeloxMapper sürümleri arasındaki değişiklikleri listeler. Sürüm numaraları [Semantic Versioning](https://semver.org) kurallarını izler: ana sürüm değişikliği kırıcı değişiklik içerir.
 
+## 6.2.0 — 2026-12-25
+
+Güvenlik sürümü. Çok derin iç içe veri artık süreci düşürmez. Genel API'de kırıcı değişiklik yoktur; `MaxDepth` ile ilgili üç hata düzeltmesi davranışı değiştirir (aşağıda).
+
+### Güvenlik
+
+- **Derin grafikte süreç çökmesi giderildi:** Döngü içermeyen ama çok derin bir nesne grafiği (ör. binlerce kat iç içe nesne) eşlenirken VeloxMapper sınırsız özyinelemeye giriyor ve süreç yakalanamayan "Stack overflow" hatasıyla sonlanıyordu. Dışarıdan gelen veri eşleyiciye ulaşıyorsa bu bir hizmet dışı bırakma açığıdır. Artık her çalışma zamanı iç içe eşleme adımında kalan yığın denetlenir; yığın tükenmek üzereyse eşleme kesilir ve yakalanabilir bir `VeloxMappingDepthException` fırlatılır. Koruma her zaman açıktır, yapılandırma gerektirmez ve daha önce çalışan eşlemelerin sonucunu değiştirmez.
+- **Etkilenen yollar:** iç içe üyeler, koleksiyon öğeleri, polimorfik eşlemeler (`Include` / `IncludeBase` / `IncludeAllDerived`), arayüz türündeki üyeler, iç içe `Dictionary<string, object>` ve `ExpandoObject` kaynakları, kurucu parametreleri (konumsal `record`; kurucu üzerinden kapanan döngüler dahil), mevcut hedefe eşleme, türsüz `Map(object, Type, Type)` ve resolver / `ConvertUsing` / `AfterMap` içinden yapılan `context.Mapper.Map` çağrıları. Etkilenen sürümler: 6.1.0 ve öncesi.
+- **Etkilenmeyen yollar:** `object` türündeki üyeler ve nesne → sözlük / `ExpandoObject` hedefi (iç nesneler açılmaz, referansla atanır); Source Generator çıktısı (üretilen `MapTo...()` metotları özyineleme içermez).
+- Aynı sınıftan açıklar AutoMapper için GHSA-rvv3-g6hj-g44x (CVE-2026-32933), GHSA-gpwp-5797-mjff ve GHSA-6vhm-j9h7-f9gh olarak yayımlanmıştır.
+
+### Eklenenler
+
+- **`VeloxMappingDepthException`:** `VeloxMappingException` türevi; `SourceType` ve `DestinationType` özellikleri eşlemenin kesildiği tür çiftini verir. Bkz. [İstisnalar](./api/exceptions.md#veloxmappingdepthexception).
+- **`cfg.MaxMappingDepth`:** İsteğe bağlı genel derinlik sınırı (varsayılan `0`, kapalı). Aşıldığında veri kırpılmaz, `VeloxMappingDepthException` fırlatılır. Etkin değer `MapperConfiguration.MaxMappingDepth` ile okunur. Bkz. [Döngüsel Referanslar](./circular-references.md#çok-derin-grafikler).
+
+### Düzeltilenler
+
+- **`MaxDepth` ve polimorfik eşlemeler (davranış değişikliği):** `Include` / `IncludeBase` / `IncludeAllDerived` yolunda her kat iki kez sayılıyordu (taban ve türetilmiş eşleme ayrı ayrı); `MaxDepth(3)` yalnızca 1 kat eşliyordu. Artık her kat bir kez sayılır ve `MaxDepth(n)` tam `n` kat eşler. `MaxDepth` ile `Include` kullanan eşlemelerde eskisinden daha fazla kat eşlenir; değeri gözden geçirin.
+- **`MaxDepth` ve sözlük kaynakları:** `CreateMap<Dictionary<string, object>, T>().MaxDepth(n)` ve `ExpandoObject` kaynaklı eşlemelerde sınır uygulanmıyordu; artık uygulanır.
+- **`MaxDepth` ve `ConvertUsing`:** Dönüştürücü tanımlı bir eşlemede `MaxDepth` sayılmıyordu; içinden `context.Mapper.Map` çağıran dönüştürücülerde sınır etkisizdi. Artık sayılır.
+
+### Yükseltme
+
+Paket sürümünü 6.2.0'a güncelleyin. Güvenilmeyen girdi eşleyen uç noktalarda `VeloxMappingDepthException` için bir `catch` eklemeniz ve `cfg.MaxMappingDepth` tanımlamanız önerilir.
+
 ## 6.1.0 — 2026-11-05
 
 AutoMapper paritesini tamamlayan ve geçiş betiğini sağlamlaştıran sürüm. Kırıcı değişiklik yoktur; 6.0.0'dan paket sürümünü güncelleyerek geçilir.

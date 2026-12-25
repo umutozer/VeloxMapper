@@ -25,6 +25,7 @@ internal static class ExpressionBuilder
     private static readonly Type ContextType = typeof(VeloxResolutionContext);
     private static readonly MethodInfo ResolveServiceMethod = typeof(RuntimeServices).GetMethod(nameof(RuntimeServices.Resolve))!;
     private static readonly MethodInfo MapNestedMethod = typeof(Mapper).GetMethod(nameof(Mapper.MapNested), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo MapIncludedMethod = typeof(Mapper).GetMethod(nameof(Mapper.MapIncluded), BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly PropertyInfo CurrentMemberProperty = typeof(ResolutionContext).GetProperty(nameof(ResolutionContext.CurrentMember))!;
     private static readonly PropertyInfo CurrentDepthProperty = typeof(ResolutionContext).GetProperty("CurrentDepth", BindingFlags.NonPublic | BindingFlags.Instance)!;
     private static readonly PropertyInfo ReferenceCacheProperty = typeof(ResolutionContext).GetProperty("ReferenceCache", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -265,7 +266,9 @@ internal static class ExpressionBuilder
 
         if (registration != null && registration.HasTypeConverter)
         {
-            return BuildConverterCall(source, registration, destinationType, existing, scope);
+            var converted = BuildConverterCall(source, registration, destinationType, existing, scope);
+            // MaxDepth, içinden context.Mapper.Map çağıran dönüştürücülerde de sayılır
+            return registration.MaxDepth > 0 ? WrapDepth(registration, destinationType, converted, scope) : converted;
         }
 
         if (!IsComplex(destinationType))
@@ -279,7 +282,9 @@ internal static class ExpressionBuilder
 
         if (IsDictionarySource(source.Type) && existing == null && (registration == null || registration.MemberRules.Count == 0))
         {
-            return BuildFromDictionary(source, destinationType, scope);
+            var fromDictionary = BuildFromDictionary(source, destinationType, scope);
+            // MaxDepth, iç içe sözlük / ExpandoObject kaynaklarında da sayılır
+            return registration != null && registration.MaxDepth > 0 ? WrapDepth(registration, destinationType, fromDictionary, scope) : fromDictionary;
         }
 
         var profile = config.GetProfile(registration);
@@ -294,9 +299,55 @@ internal static class ExpressionBuilder
                 destinationType)
             : BuildObject(source, registration, destinationType, existing, scope, profile);
 
+        if (DerivedMapsCountDepthThemselves(source.Type, registration, destinationType, existing, scope))
+        {
+            // Türetilmiş eşleştirmeler MaxDepth değerini devralır ve kendi derinliklerini sayar. Yönlendirme derinlik
+            // sayacının dışında yapılır; aksi hâlde polimorfik yolda her kat iki kez sayılır ve grafik erken kırpılır.
+            return WrapIncludes(source, registration, destinationType, existing, WrapDepthAndReferences(source, registration, destinationType, body, scope), scope);
+        }
+
         body = WrapIncludes(source, registration, destinationType, existing, body, scope);
 
         return WrapDepthAndReferences(source, registration, destinationType, body, scope);
+    }
+
+    private static IEnumerable<(Type DerivedSource, Type DerivedDestination)> ApplicableIncludes(Type sourceType, MappingRegistration registration, Type destinationType)
+        => registration.IncludedDerivedTypes
+            .Where(t => sourceType.IsAssignableFrom(t.DerivedSource) && destinationType.IsAssignableFrom(t.DerivedDestination) &&
+                        !(t.DerivedSource == sourceType && t.DerivedDestination == destinationType));
+
+    /// <summary>
+    /// Taban eşleştirmede MaxDepth tanımlıysa ve yönlendirilecek her türetilmiş eşleştirme de kendi MaxDepth sayımını
+    /// yapıyorsa <c>true</c> döner.
+    /// </summary>
+    private static bool DerivedMapsCountDepthThemselves(Type sourceType, MappingRegistration? registration, Type destinationType, Expression? existing, BuildScope scope)
+    {
+        if (registration == null || registration.MaxDepth <= 0 || existing != null || scope.Context == null) return false;
+        var any = false;
+        foreach (var (derivedSource, derivedDestination) in ApplicableIncludes(sourceType, registration, destinationType))
+        {
+            var derived = scope.Config.FindRegistration(derivedSource, derivedDestination);
+            if (derived == null || derived.MaxDepth <= 0) return false;
+            any = true;
+        }
+
+        return any;
+    }
+
+    /// <summary>Gövdeyi yalnızca MaxDepth sayacıyla sarar: sınır aşıldıysa varsayılan değer döner.</summary>
+    private static Expression WrapDepth(MappingRegistration registration, Type destinationType, Expression body, BuildScope scope)
+    {
+        if (scope.Context == null) return body;
+        var depth = Expression.Property(scope.Context, CurrentDepthProperty);
+        var result = Expression.Variable(destinationType, "result");
+        return Expression.Block(new[] { result },
+            Expression.IfThenElse(
+                Expression.GreaterThanOrEqual(depth, Expression.Constant(registration.MaxDepth)),
+                Expression.Assign(result, Expression.Default(destinationType)),
+                Expression.Block(
+                    Expression.Assign(depth, Expression.Increment(depth)),
+                    Expression.TryFinally(Expression.Assign(result, ExpressionUtil.Coerce(body, destinationType)), Expression.Assign(depth, Expression.Decrement(depth))))),
+            result);
     }
 
     /// <summary>
@@ -307,12 +358,10 @@ internal static class ExpressionBuilder
     {
         if (registration == null || registration.IncludedDerivedTypes.Count == 0 || existing != null || scope.Context == null) return body;
 
-        foreach (var (derivedSource, derivedDestination) in registration.IncludedDerivedTypes
-                     .Where(t => source.Type.IsAssignableFrom(t.DerivedSource) && destinationType.IsAssignableFrom(t.DerivedDestination) &&
-                                 !(t.DerivedSource == source.Type && t.DerivedDestination == destinationType))
+        foreach (var (derivedSource, derivedDestination) in ApplicableIncludes(source.Type, registration, destinationType)
                      .OrderBy(t => InheritanceDepth(t.DerivedSource)))
         {
-            var derivedCall = Expression.Call(MapNestedMethod.MakeGenericMethod(derivedSource, derivedDestination),
+            var derivedCall = Expression.Call(MapIncludedMethod.MakeGenericMethod(derivedSource, derivedDestination),
                 Expression.Convert(source, derivedSource),
                 Expression.Default(derivedDestination),
                 Expression.Constant(false),

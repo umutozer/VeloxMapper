@@ -5,6 +5,33 @@ Ayrıntılı sürüm notları: https://veloxmapper-website.netlify.app/docs/chan
 
 ---
 
+## [6.2.0] - 2026-12-25
+
+Güvenlik sürümü. Genel API'de kırıcı değişiklik yoktur.
+
+### Güvenlik
+- Çok derin iç içe (döngü içermeyen) nesne grafiği eşlenirken sınırsız özyineleme sürecin "Stack overflow" ile sonlanmasına yol açıyordu
+  (hizmet dışı bırakma). Her çalışma zamanı yeniden giriş noktasına yığın koruması eklendi; yığın tükenmek üzereyken eşleme kesilir ve
+  yakalanabilir `VeloxMappingDepthException` fırlatılır. Etkilenen sürümler: 6.1.0 ve öncesi.
+- Etkilenen yollar: iç içe üyeler, koleksiyonlar, `Include` / `IncludeBase` / `IncludeAllDerived`, arayüz türünde üyeler, iç içe
+  `Dictionary<string, object>` / `ExpandoObject` kaynakları, kurucu parametreleri (konumsal `record`), mevcut hedefe eşleme, türsüz `Map`
+  ve resolver / `ConvertUsing` / `AfterMap` içinden `context.Mapper.Map` çağrıları.
+- Etkilenmeyen yollar: `object` türünde üyeler, nesne → sözlük / `ExpandoObject` hedefi, Source Generator çıktısı.
+- AutoMapper'daki karşılıkları: GHSA-rvv3-g6hj-g44x (CVE-2026-32933), GHSA-gpwp-5797-mjff, GHSA-6vhm-j9h7-f9gh.
+
+### Eklenenler
+- `VeloxMappingDepthException` (`VeloxMappingException` türevi; `SourceType`, `DestinationType`).
+- `cfg.MaxMappingDepth`: isteğe bağlı genel derinlik sınırı (varsayılan 0 = kapalı); aşılınca veri kırpılmaz, istisna fırlatılır.
+  `MapperConfiguration.MaxMappingDepth` etkin değeri verir.
+
+### Düzeltilenler
+- `MaxDepth` polimorfik yolda her katı iki kez sayıyordu (`MaxDepth(3)` yalnızca 1 kat eşliyordu); artık `MaxDepth(n)` tam `n` kat eşler.
+  **Davranış değişikliği:** `MaxDepth` + `Include` kullanan eşlemelerde eskisinden daha fazla kat eşlenir.
+- `MaxDepth`, `CreateMap` ile tanımlı `Dictionary<string, object>` / `ExpandoObject` kaynaklarında uygulanmıyordu.
+- `MaxDepth`, `ConvertUsing` tanımlı eşlemelerde sayılmıyordu (içinden `context.Mapper.Map` çağıran dönüştürücüler).
+
+---
+
 ## [6.1.0] - 2026-11-05
 
 ### Eklenenler

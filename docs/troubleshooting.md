@@ -18,6 +18,7 @@ Bu sayfa VeloxMapper'ın fırlattığı istisnaları ve sık karşılaşılan so
 | `VeloxAmbiguousConstructorException` | Hedef nesne oluşturulurken | [Kurucu seçilemiyor](#kurucu-seçilemiyor) |
 | `VeloxProjectionException` | `ProjectTo` ifadesi üretilirken | [ProjectTo hataları](#projectto-hataları) |
 | `VeloxMappingException` | Eşleme çalışırken | [Eşleme sırasında hata](#eşleme-sırasında-hata), [Resolver örneği oluşturulamıyor](#resolver-örneği-oluşturulamıyor) |
+| `VeloxMappingDepthException` | Eşleme çalışırken, grafik çok derinse | [Nesne grafiği çok derin](#nesne-grafiği-çok-derin) |
 | `ArgumentException` | `CreateMap` zincirinde hatalı kullanım | [ForMember iç içe yol kabul etmiyor](#formember-iç-içe-yol-kabul-etmiyor) |
 
 ## Yapılandırma doğrulaması başarısız
@@ -166,6 +167,33 @@ Eşleştirme hatası: Order -> OrderAuditDto (üye: ViewedBy). InvalidOperationE
 **Çözüm:** `InnerException` ve yığın izini (stack trace) inceleyin; hata genellikle mesajdaki üyenin kaynağındadır. Sık görülen bir örnek, kaynakta `null` olan bir koleksiyon üzerinde çalışan bir `Get` metodudur (`GetTotal()` içinde `Lines.Sum(...)`).
 
 VeloxMapper'ın kendi istisnaları (`VeloxException` türevleri) sarmalanmaz; doğrudan fırlatılır.
+
+## Nesne grafiği çok derin
+
+**Belirti:** `VeloxMappingDepthException` (`VeloxMappingException` türevi). İki farklı mesajla gelebilir:
+
+```text
+Eşleştirme durduruldu: nesne grafiği çok derin (Category -> CategoryDto). İç içe eşleme iş parçacığının yığınını tüketmek üzereydi; yığın taşmasıyla sürecin çökmesini önlemek için eşleme kesildi. ...
+```
+
+```text
+Eşleştirme durduruldu: nesne grafiği çok derin (Category -> CategoryDto). İç içe eşleme derinliği yapılandırılan MaxMappingDepth sınırını (64) aştı. ...
+```
+
+**Neden:** Eşlenen veri çok derin iç içe. İlk mesaj her zaman açık olan yığın korumasından gelir: eşleme devam etseydi süreç "Stack overflow" ile sonlanacaktı. İkinci mesaj `cfg.MaxMappingDepth` sınırının aşıldığını bildirir. Olası kaynaklar:
+
+- Dışarıdan gelen, kasıtlı ya da hatalı biçimde çok derin veri.
+- Kurucu parametresi üzerinden kapanan bir döngü (konumsal `record` hedefleri): nesne, kurucusu bitmeden referans önbelleğine giremediği için `PreserveReferences` bu döngüyü kesemez.
+- Resolver, `ConvertUsing` veya `AfterMap` içinde `context.Mapper.Map` ile kendini sonsuz çağıran kod.
+
+**Çözüm:**
+
+- Girdi güvenilmeyen bir kaynaktan geliyorsa istisnayı yakalayıp isteği reddedin; derinliği eşlemeden önce de sınırlayın (ör. `System.Text.Json` için `JsonSerializerOptions.MaxDepth`).
+- Yalnızca ilk birkaç kat gerekiyorsa eşlemeye `MaxDepth(n)` ekleyin; sınırın altı `null` olur ve istisna oluşmaz.
+- Grafik meşru olarak derinse `cfg.MaxMappingDepth` değerini yükseltin. Yığın korumasına takılıyorsanız eşlemeyi daha büyük yığınlı bir iş parçacığında çalıştırın (`new Thread(..., maxStackSize)`) veya veriyi parçalara bölerek eşleyin.
+- Kurucu üzerinden kapanan döngüde geri referansı kurucudan çıkarın: ilgili üyeyi `init`/`set` özelliği yapın ya da `Ignore()` ile dışarıda bırakın.
+
+Bkz. [Döngüsel Referanslar](./circular-references.md#çok-derin-grafikler).
 
 ## Resolver örneği oluşturulamıyor
 

@@ -84,6 +84,7 @@ public sealed class MapperConfiguration : IConfigurationProvider
         if (options == null) throw new ArgumentNullException(nameof(options));
 
         IgnoreNullValues = options.PatchMapping.IgnoreNullValues;
+        MaxMappingDepth = options.MaxMappingDepth;
         DiagnosticsSink = options.DiagnosticsSink ?? (loggerFactory != null ? new LoggerDiagnosticsSink(loggerFactory.CreateLogger("VeloxMapper")) : null);
         ServiceCtor = options.ServiceCtor;
         DefaultProfile = ProfileMap.Create(null, options.Global, options.NamingConvention);
@@ -112,6 +113,12 @@ public sealed class MapperConfiguration : IConfigurationProvider
 
     /// <summary>Mevcut nesneye eşlemede null kaynak değerlerinin atlanıp atlanmayacağı.</summary>
     public bool IgnoreNullValues { get; }
+
+    /// <summary>
+    /// Tek bir <c>Map</c> çağrısında izin verilen en büyük iç içe eşleme derinliği; <c>0</c> ise sınır yoktur.
+    /// <c>cfg.MaxMappingDepth</c> ile ayarlanır.
+    /// </summary>
+    public int MaxMappingDepth { get; }
 
     /// <summary>Teşhis log hedefi.</summary>
     public IVeloxDiagnosticsSink? DiagnosticsSink { get; }

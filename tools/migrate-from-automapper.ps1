@@ -20,7 +20,7 @@
     Taranacak kök klasör (varsayılan: geçerli klasör).
 
 .PARAMETER Version
-    Eklenecek VeloxMapper paket sürümü (varsayılan: 6.1.0).
+    Eklenecek VeloxMapper paket sürümü (varsayılan: 6.2.0).
 
 .PARAMETER DryRun
     Dosyaları değiştirmeden yalnızca yapılacak değişiklikleri listeler.
@@ -37,7 +37,7 @@
 param(
     [string]$Path = ".",
     [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')]
-    [string]$Version = "6.1.0",
+    [string]$Version = "6.2.0",
     [switch]$DryRun
 )
 

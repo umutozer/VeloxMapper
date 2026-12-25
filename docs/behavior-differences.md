@@ -19,8 +19,9 @@ VeloxMapper, AutoMapper'ın belgelenmiş davranışlarının büyük çoğunluğ
 | 4 | [`Items` erişimi](#4-opts-olmadan-items-erişimi) | Seçenek yoksa hata | Boş sözlük | Hata yerine boş sözlük |
 | 5 | [Value transformer ve null](#5-value-transformerlar-ve-null) | Transformer çalışabilir | `null` korunur | Transformer çalışmaz |
 | 6 | [Rekürsif `ProjectTo`](#6-rekürsif-modellerde-projectto) | Derinlik sınırı olmadan ifade üretir | `MaxDepth` ister | Açıklayıcı hata |
-| 7 | [İstisnalar](#değişen-istisna-türleri-ve-mesajlar) | `AutoMapper*Exception` | `Velox*Exception`, Türkçe mesaj | `catch` blokları |
-| 8 | [Desteklenmeyen API'ler](#desteklenmeyen-apiler) | Var | Yok | Elle yeniden yazım |
+| 7 | [Çok derin nesne grafiği](#7-çok-derin-nesne-grafikleri) | Kendine referans veren eşlemelerde varsayılan derinlik sınırı; altı `null` | Kırpmaz; `VeloxMappingDepthException` fırlatır | Sessiz kırpma yerine hata |
+| 8 | [İstisnalar](#değişen-istisna-türleri-ve-mesajlar) | `AutoMapper*Exception` | `Velox*Exception`, Türkçe mesaj | `catch` blokları |
+| 9 | [Desteklenmeyen API'ler](#desteklenmeyen-apiler) | Var | Yok | Elle yeniden yazım |
 
 > **6.1.0 ile kaldırılan fark:** Resolver, converter veya action içinden `context.Mapper.Map(...)` çağrıldığında dış çağrının bağlamı
 > (`Items`, `State`, `ConstructServicesUsing`, referans önbelleği) artık AutoMapper'daki gibi iç çağrıya aktarılır.
@@ -109,7 +110,29 @@ Sonsuz sorgu üretimini önlemek için CreateMap(...).MaxDepth(n) tanımlayın.
 CreateMap<Category, CategoryDto>().MaxDepth(3);
 ```
 
-Bellek içi `Map` çağrılarında bu sınır gerekmez: döngüsel tür grafiklerinde `PreserveReferences` otomatik açılır ve `StackOverflowException` oluşmaz.
+Bellek içi `Map` çağrılarında bu sınır gerekmez: döngüsel tür grafiklerinde `PreserveReferences` otomatik açılır ve döngü yeniden eşlenmez. Döngü içermeyen çok derin grafikler için bir sonraki maddeye bakın.
+
+## 7. Çok derin nesne grafikleri
+
+Döngü içermeyen ama çok derin bir grafik (binlerce kat iç içe nesne) özyinelemeli eşlemede iş parçacığının yığınını tüketir. .NET'te yığın taşması yakalanamaz ve süreci sonlandırır.
+
+**AutoMapper:** Güvenlik düzeltmesini içeren sürümlerde (GHSA-rvv3-g6hj-g44x / CVE-2026-32933 ve devamı) kendine referans veren eşlemelere varsayılan bir `MaxDepth` uygular; sınırın altındaki katlar hedefte sessizce `null` olur.
+
+**VeloxMapper:** Veriyi kendiliğinden kırpmaz. 6.2.0'dan itibaren her iç içe eşleme adımında kalan yığın denetlenir; yığın tükenmek üzereyse eşleme kesilir ve yakalanabilir bir `VeloxMappingDepthException` fırlatılır. Öngörülebilir bir katta hata almak için `cfg.MaxMappingDepth = n` tanımlanabilir (varsayılan kapalı).
+
+```csharp
+var configuration = new MapperConfiguration(cfg =>
+{
+    cfg.MaxMappingDepth = 64;
+    cfg.CreateMap<Category, CategoryDto>();
+});
+
+// 65 kat derin bir kategori zinciri:
+// AutoMapper (düzeltilmiş sürüm): 64. kattan sonrası null, hata yok
+// VeloxMapper: VeloxMappingDepthException
+```
+
+**Ne yapmalısınız:** AutoMapper'ın varsayılan kırpmasına güvenen kodunuz varsa aynı sonucu almak için ilgili eşlemeye açıkça `MaxDepth(n)` ekleyin. Güvenilmeyen girdi eşleyen uç noktalarda `VeloxMappingDepthException` yakalayıp isteği reddedin. Ayrıntı: [Döngüsel Referanslar](./circular-references.md#çok-derin-grafikler).
 
 ## Değişen istisna türleri ve mesajlar
 
@@ -120,6 +143,7 @@ Bellek içi `Map` çağrılarında bu sınır gerekmez: döngüsel tür grafikle
 | Aynı tür çifti iki kez tanımlandı | `DuplicateTypeMapConfigurationException` | `VeloxConfigurationException` |
 | Hedef türün kurucusu seçilemedi | `AutoMapperMappingException` / `AutoMapperConfigurationException` | `VeloxAmbiguousConstructorException` |
 | `ProjectTo` ifadesi üretilemedi | `AutoMapperMappingException` | `VeloxProjectionException` |
+| Nesne grafiği çok derin | Karşılığı yok (sessiz kırpma) | `VeloxMappingDepthException` (`VeloxMappingException` türevi) |
 
 Tüm VeloxMapper istisnaları `VeloxMapper.Exceptions` namespace'indeki `VeloxException` sınıfından türer. Mesajlar Türkçedir ve tür ile üye bilgisini içerir; örneğin bir resolver hata fırlattığında:
 

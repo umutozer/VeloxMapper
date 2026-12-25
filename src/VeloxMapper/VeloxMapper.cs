@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using VeloxMapper.Abstractions;
 using VeloxMapper.Configuration;
 using VeloxMapper.Exceptions;
@@ -25,6 +26,7 @@ public sealed class Mapper : IVeloxMapper
     private readonly MapperConfiguration _configuration;
     private readonly IServiceProvider? _serviceProvider;
     private readonly Func<Type, object>? _serviceCtor;
+    private readonly int _maxMappingDepth;
 
     /// <summary>
     /// Yeni bir mapper oluşturur.
@@ -37,6 +39,7 @@ public sealed class Mapper : IVeloxMapper
             ?? throw new ArgumentException($"Yapılandırma bir {nameof(MapperConfiguration)} olmalıdır.", nameof(configurationProvider));
         _serviceProvider = serviceProvider;
         _serviceCtor = _configuration.ServiceCtor;
+        _maxMappingDepth = _configuration.MaxMappingDepth;
     }
 
     /// <summary>
@@ -136,9 +139,12 @@ public sealed class Mapper : IVeloxMapper
 
     private TDestination Execute<TSource, TDestination>(TSource source, TDestination destination, bool hasDestination, MappingOperationOptions<TSource, TDestination>? options)
     {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw GraphTooDeep(typeof(TSource), typeof(TDestination));
+
         var context = Acquire(options);
         try
         {
+            if (_maxMappingDepth > 0 && source != null) EnterDepth(context, typeof(TSource), typeof(TDestination));
             options?.RunBeforeMap(source, destination);
             var result = MapCore(source, destination, hasDestination, context, null, isRoot: true);
             options?.RunAfterMap(source, result);
@@ -171,10 +177,12 @@ public sealed class Mapper : IVeloxMapper
     {
         if (sourceType == null) throw new ArgumentNullException(nameof(sourceType));
         if (destinationType == null) throw new ArgumentNullException(nameof(destinationType));
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw GraphTooDeep(sourceType, destinationType);
 
         var context = Acquire(options);
         try
         {
+            if (_maxMappingDepth > 0 && source != null) EnterDepth(context, sourceType, destinationType);
             options?.RunBeforeMap(source, destination);
             object? result;
             var registration = _configuration.FindRegistration(sourceType, destinationType);
@@ -233,15 +241,68 @@ public sealed class Mapper : IVeloxMapper
     /// Üretilen ifadelerin iç içe karmaşık türler için çağırdığı giriş noktası (aynı bağlam kullanılır).
     /// </summary>
     internal static TDestination MapNested<TSource, TDestination>(TSource source, TDestination destination, bool hasDestination, VeloxResolutionContext context, bool allowNullDestination)
-        => ((Mapper)context.Mapper).MapCore(source, destination, hasDestination, context, allowNullDestination, isRoot: false);
+    {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw GraphTooDeep(typeof(TSource), typeof(TDestination));
+        var mapper = (Mapper)context.Mapper;
+        if (mapper._maxMappingDepth > 0 && source != null) return mapper.MapNestedCounted(source, destination, hasDestination, context, allowNullDestination);
+        return mapper.MapCore(source, destination, hasDestination, context, allowNullDestination, isRoot: false);
+    }
+
+    /// <summary>
+    /// Polimorfik yönlendirme (Include / IncludeBase / IncludeAllDerived): aynı nesnenin türetilmiş eşleştirmesine geçiş.
+    /// Yeni bir kat olmadığı için <c>MaxMappingDepth</c> sayacını artırmaz; yığın koruması burada da çalışır.
+    /// </summary>
+    internal static TDestination MapIncluded<TSource, TDestination>(TSource source, TDestination destination, bool hasDestination, VeloxResolutionContext context, bool allowNullDestination)
+    {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw GraphTooDeep(typeof(TSource), typeof(TDestination));
+        return ((Mapper)context.Mapper).MapCore(source, destination, hasDestination, context, allowNullDestination, isRoot: false);
+    }
+
+    private TDestination MapNestedCounted<TSource, TDestination>(TSource source, TDestination destination, bool hasDestination, VeloxResolutionContext context, bool allowNullDestination)
+    {
+        EnterDepth(context, typeof(TSource), typeof(TDestination));
+        try
+        {
+            return MapCore(source, destination, hasDestination, context, allowNullDestination, isRoot: false);
+        }
+        finally
+        {
+            context.NestingDepth--;
+        }
+    }
+
+    /// <summary>
+    /// <c>MaxMappingDepth</c> sayacını bir kat artırır; sınır aşıldıysa sayacı geri alıp istisna fırlatır.
+    /// </summary>
+    private void EnterDepth(ResolutionContext context, Type sourceType, Type destinationType)
+    {
+        if (++context.NestingDepth <= _maxMappingDepth) return;
+        context.NestingDepth--;
+        throw new VeloxMappingDepthException(
+            $"Eşleştirme durduruldu: nesne grafiği çok derin ({sourceType.Name} -> {destinationType.Name}). " +
+            $"İç içe eşleme derinliği yapılandırılan MaxMappingDepth sınırını ({_maxMappingDepth}) aştı. " +
+            "Girdi beklenenden derinse sınırı yükseltin (cfg.MaxMappingDepth) veya girdiyi eşlemeden önce doğrulayın.",
+            sourceType, destinationType);
+    }
 
     /// <summary>
     /// Kaynak türü çalışma zamanında belirlenen iç içe eşleştirme (sözlük → nesne).
     /// </summary>
     internal TDestination MapRuntime<TDestination>(object source, VeloxResolutionContext context)
     {
-        var result = _configuration.GetUntypedMapDelegate(GetUnproxiedType(source.GetType()), typeof(TDestination))(source, context);
-        return (TDestination)result;
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw GraphTooDeep(source.GetType(), typeof(TDestination));
+        var map = _configuration.GetUntypedMapDelegate(GetUnproxiedType(source.GetType()), typeof(TDestination));
+        if (_maxMappingDepth == 0) return (TDestination)map(source, context);
+
+        EnterDepth(context, source.GetType(), typeof(TDestination));
+        try
+        {
+            return (TDestination)map(source, context);
+        }
+        finally
+        {
+            context.NestingDepth--;
+        }
     }
 
     private object? NullValue(Type destinationType, ProfileMap profile, bool? allowNullDestination)
@@ -296,6 +357,7 @@ public sealed class Mapper : IVeloxMapper
             context.ReferenceCache = outer.ReferenceCache;
             context.SharesOuterReferenceCache = outer.ReferenceCache != null;
             context.CurrentDepth = outer.CurrentDepth;
+            context.NestingDepth = outer.NestingDepth;
         }
 
         context.Parent = outer;
@@ -325,6 +387,20 @@ public sealed class Mapper : IVeloxMapper
         => new($"Eşleştirme hatası: {sourceType.Name} -> {destinationType.Name}" +
                (context.CurrentMember != null ? $" (üye: {context.CurrentMember})" : string.Empty) +
                $". {inner.GetType().Name}: {inner.Message}", inner);
+
+    /// <summary>
+    /// Yığın koruması: özyinelemeli eşleme iş parçacığının yığınını tüketmek üzereyken, yakalanamayan ve süreci
+    /// sonlandıran yığın taşması yerine fırlatılacak istisnayı üretir. Her çalışma zamanı yeniden giriş noktasında
+    /// (kök Map çağrıları, <c>MapNested</c>, <c>MapIncluded</c>, <c>MapRuntime</c>) <see cref="RuntimeHelpers.TryEnsureSufficientExecutionStack"/>
+    /// ile denetlenir; satır içine gömülen eşlemelere yük bindirmez.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static VeloxMappingDepthException GraphTooDeep(Type sourceType, Type destinationType)
+        => new($"Eşleştirme durduruldu: nesne grafiği çok derin ({sourceType.Name} -> {destinationType.Name}). " +
+               "İç içe eşleme iş parçacığının yığınını tüketmek üzereydi; yığın taşmasıyla sürecin çökmesini önlemek için eşleme kesildi. " +
+               "Girdi güvenilmeyen bir kaynaktan geliyorsa derinliğini eşlemeden önce sınırlayın; " +
+               "ilgili CreateMap tanımında MaxDepth(n) ile iç içe eşleme derinliğini kısıtlayabilirsiniz.",
+            sourceType, destinationType);
 
     /// <summary>
     /// EF Core lazy-loading ve Castle DynamicProxy proxy türlerini gerçek varlık türüne çözer.

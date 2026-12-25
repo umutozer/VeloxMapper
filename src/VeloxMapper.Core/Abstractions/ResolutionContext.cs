@@ -76,6 +76,9 @@ public class ResolutionContext
     /// <summary>Mevcut rekürsif eşleştirme derinliği (MaxDepth kontrolü için).</summary>
     internal int CurrentDepth { get; set; }
 
+    /// <summary>İç içe eşleme çağrılarının derinliği (<c>MaxMappingDepth</c> kontrolü için; kök nesne 1).</summary>
+    internal int NestingDepth { get; set; }
+
     /// <summary>PreserveReferences için eşleştirilmiş nesnelerin önbelleği.</summary>
     internal VeloxReferenceCache? ReferenceCache { get; set; }
 
@@ -104,6 +107,7 @@ public class ResolutionContext
         _items = null;
         State = null;
         CurrentDepth = 0;
+        NestingDepth = 0;
         if (!SharesOuterReferenceCache) ReferenceCache?.Clear();
         ReferenceCache = null;
         SharesOuterReferenceCache = false;
