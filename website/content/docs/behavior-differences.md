@@ -13,8 +13,8 @@ VeloxMapper, AutoMapper'ın belgelenmiş davranışlarının büyük çoğunluğ
 
 | # | Konu | AutoMapper | VeloxMapper | Etki |
 | --- | --- | --- | --- | --- |
-| 1 | [Tanımlanmamış tür çifti](#1-tanımlanmamış-tür-çiftleri) | "Missing type map" hatası | Konvansiyonla örtük eşler | Hata yerine sonuç |
-| 2 | [`ProjectTo` ve resolver'lar](#2-projectto-içinde-resolver-ve-converter-kuralları) | Hata fırlatır | Üyeyi projeksiyondan çıkarır, uyarı loglar | Üye varsayılan değerde kalır |
+| 1 | [Tanımlanmamış tür çifti](#1-tanımlanmamış-tür-çiftleri) | "Missing type map" hatası | Konvansiyonla örtük eşler; `CreateMissingTypeMaps = false` ile AutoMapper gibi | Hata yerine sonuç |
+| 2 | [`ProjectTo` ve resolver'lar](#2-projectto-içinde-resolver-ve-converter-kuralları) | Aynı adlı kaynak üye yoksa hata fırlatır | Üyeyi projeksiyondan çıkarır, uyarı loglar; `CreateMissingTypeMaps = false` ile AutoMapper gibi | Üye varsayılan değerde kalır |
 | 3 | [Sorgu null yayılımı](#3-sorgularda-null-yayılımı) | Varsayılan kapalı | Varsayılan açık | Farklı SQL |
 | 4 | [`Items` erişimi](#4-opts-olmadan-items-erişimi) | Seçenek yoksa hata | Boş sözlük | Hata yerine boş sözlük |
 | 5 | [Value transformer ve null](#5-value-transformerlar-ve-null) | Transformer çalışabilir | `null` korunur | Transformer çalışmaz |
@@ -23,6 +23,12 @@ VeloxMapper, AutoMapper'ın belgelenmiş davranışlarının büyük çoğunluğ
 | 8 | [İstisnalar](#değişen-istisna-türleri-ve-mesajlar) | `AutoMapper*Exception` | `Velox*Exception`, Türkçe mesaj | `catch` blokları |
 | 9 | [Desteklenmeyen API'ler](#desteklenmeyen-apiler) | Var | Yok | Elle yeniden yazım |
 
+> **6.3.0 ile kaldırılan farklar** (AutoMapper 14.0.0 ile aynı girdiler yan yana koşturularak doğrulandı):
+> `MapFrom` ifadelerinde null güvenliği kuralı; ara nesne `null` iken boş olabilen hedefin (`int?`, `enum?`) `null` kalması;
+> kaynak türü aynı olan `Include` / `IncludeBase` tanımlarında yönlendirme yapılmaması; özel `MapFrom` verilmiş düzleşen üyenin
+> `ReverseMap` ile ters açılması; `ProjectTo`'da çözücülü üyenin aynı adlı kaynak alanından yansıtılması; iç içe DTO'nun
+> kaynağı `null` ise null yayılımı kapalıyken de `null` dönmesi. Ayrıntı: [Sürüm Notları](./changelog.md).
+>
 > **6.1.0 ile kaldırılan fark:** Resolver, converter veya action içinden `context.Mapper.Map(...)` çağrıldığında dış çağrının bağlamı
 > (`Items`, `State`, `ConstructServicesUsing`, referans önbelleği) artık AutoMapper'daki gibi iç çağrıya aktarılır.
 
@@ -30,7 +36,7 @@ VeloxMapper, AutoMapper'ın belgelenmiş davranışlarının büyük çoğunluğ
 
 **AutoMapper:** Kök veya iç içe bir tür çifti için `CreateMap` tanımı yoksa çalışma zamanında "Missing type map configuration or unsupported mapping" hatası fırlatır.
 
-**VeloxMapper:** Tanımsız tür çiftlerini konvansiyonlarla (aynı ad, flattening, koleksiyon) örtük olarak eşler. `AssertConfigurationIsValid()` da bu iç içe örtük eşlemeleri hata saymaz.
+**VeloxMapper:** Varsayılan olarak tanımsız tür çiftlerini konvansiyonlarla (aynı ad, flattening, koleksiyon) örtük olarak eşler. `AssertConfigurationIsValid()` da bu iç içe örtük eşlemeleri hata saymaz.
 
 ```csharp
 var configuration = new MapperConfiguration(cfg =>
@@ -44,19 +50,39 @@ var dto = configuration.CreateMapper().Map<OrderDto>(order);
 // VeloxMapper: dto.Lines konvansiyonla eşlenir
 ```
 
-**Ne yapmalısınız:** Bir testin "Missing type map" hatası beklediği durumlar varsa bu testi güncelleyin. Tüm iç içe türler için açık `CreateMap` tanımı tutmak istiyorsanız bunu kod incelemesinde uygulayın; `AssertConfigurationIsValid()` açıkça tanımlanmış eşlemelerin her üyesini yine doğrular.
+**Katı kip (6.3.0):** AutoMapper davranışını isterseniz `CreateMissingTypeMaps` ayarını kapatın:
+
+```csharp
+var configuration = new MapperConfiguration(cfg =>
+{
+    cfg.CreateMissingTypeMaps = false;
+    cfg.CreateMap<Order, OrderDto>();
+});
+
+configuration.CreateMapper().Map<OrderDto>(order);
+// VeloxMappingException: Eşleme tanımı eksik (missing type map): OrderLine -> OrderLineDto. ...
+```
+
+Katı kipte:
+
+- Tanımsız bir nesne çifti (kök ya da iç içe) eşlenmek istendiğinde `VeloxMappingException` fırlatılır. AutoMapper'daki gibi hata, çift gerçekten eşlenirken oluşur: boş bir liste ya da `null` bir iç nesne hata vermez.
+- `AssertConfigurationIsValid()` iç içe tanımsız çiftleri de bildirir.
+- Atanabilir türler (aynı tür dahil), koleksiyonlar, sözlükler, enum ve yerleşik dönüşümler ile sözlük / `ExpandoObject` eşlemeleri tanım gerektirmez.
+- `ProjectTo` içinde tanımsız iç içe çift `VeloxProjectionException` fırlatır; [2. maddedeki](#2-projectto-içinde-resolver-ve-converter-kuralları) atlanan üyeler de hataya döner.
+
+**Ne yapmalısınız:** AutoMapper ile birebir aynı davranış için katı kipi açın. Varsayılan kipte kalacaksanız, bir testin "Missing type map" hatası beklediği durumları güncelleyin; `AssertConfigurationIsValid()` açıkça tanımlanmış eşlemelerin her üyesini yine doğrular.
 
 ## 2. ProjectTo içinde resolver ve converter kuralları
 
-**AutoMapper:** `ProjectTo` sırasında `IValueResolver`, `IValueConverter` veya `MapFrom((src, dest) => ...)` gibi fonksiyon tabanlı kurallar sorguya çevrilemediği için hata fırlatır.
+**AutoMapper:** `IValueResolver`, `IValueConverter` veya `MapFrom((src, dest) => ...)` gibi fonksiyon tabanlı kurallar sorguya çevrilemez. Hedef üyeyle ad kuralıyla eşleşen bir kaynak üye varsa kuralı yok sayıp o üyeyi yansıtır; yoksa hata fırlatır.
 
-**VeloxMapper:** Bu üyeleri projeksiyondan çıkarır ve `Warning` seviyesinde bir teşhis kaydı yazar:
+**VeloxMapper:** Aynı adlı kaynak üye varsa AutoMapper gibi o üyeyi yansıtır (6.3.0; önceki sürümlerde üye atlanıyordu). Yoksa üyeyi projeksiyondan çıkarır ve `Warning` seviyesinde bir teşhis kaydı yazar:
 
 ```text
 ProjectTo: 'ViewedBy' üyesi özel resolver/converter kullandığı için projeksiyona dahil edilmedi.
 ```
 
-Kayıt, `ILoggerFactory` varsa `VeloxMapper` kategorisine, `cfg.DiagnosticsSink` tanımlıysa ona gider. İlgili DTO üyesi varsayılan değerinde kalır.
+Kayıt, `ILoggerFactory` varsa `VeloxMapper` kategorisine, `cfg.DiagnosticsSink` tanımlıysa ona gider. İlgili DTO üyesi varsayılan değerinde kalır. Katı kipte (`cfg.CreateMissingTypeMaps = false`) üye atlanmaz; AutoMapper'daki gibi hata (`VeloxProjectionException`) fırlatılır.
 
 **Ne yapmalısınız:** `ProjectTo` ile kullanılan eşlemelerde ifade tabanlı `MapFrom(s => ...)` kullanın. Bir üye yalnızca bellekte hesaplanabiliyorsa `ProjectTo` sonrasında ayrıca doldurun veya o sorgu için `Map` kullanın. Geçişten sonra logları `ProjectTo:` önekli uyarılar için tarayın.
 

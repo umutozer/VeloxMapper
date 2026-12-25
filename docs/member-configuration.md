@@ -61,7 +61,18 @@ CreateMap<Order, OrderDto>()
     .ForMember(d => d.Items, o => o.MapFrom(s => s.Lines));   // List<OrderLine> → List<OrderLineDto>
 ```
 
-İfadedeki ara üyeler null-güvenlidir. `s => s.Customer.Address.City` ifadesinde `Customer` veya `Address` `null` ise sonuç `NullReferenceException` değil, hedef türün varsayılan değeridir.
+İfadeler AutoMapper ile aynı kuralla null güvenli çalıştırılır:
+
+| İfade | Bir halka `null` ise sonuç |
+| --- | --- |
+| Kaynaktan başlayan üye / metot zinciri: `s.Customer.Address.City`, `s.Title.ToUpper()`, `s.Lines.Count(l => l.IsActive)`, `s.Lines.Where(...).Select(...)` | İfade türünün varsayılan değeri (koleksiyon hedefte boş koleksiyon). Hedef üye ifade türünün boş olabilen karşılığıysa (`int` → `int?`, `enum` → `enum?`) `null`. |
+| Zincir olmayan ifade: koşullu ifade, işleç (`s.A.Name + s.B.Name`), statik metot (`int.Parse(s.Title)`), tür dönüşümü | İfade olduğu gibi çalışır; `NullReferenceException` ve `ArgumentNullException` yakalanır, sonuç ifade türünün varsayılan değeridir. |
+| Zincirdeki bir metodun bağımsız değişkeni, iç lambdalar dahil: `s.Lines.OrderBy(l => l.Owner.Name)` içindeki `l.Owner.Name` | Korunmaz; `NullReferenceException` fırlar ve `VeloxMappingException` olarak sarmalanır. |
+
+Başka tür hatalar (`FormatException`, `InvalidOperationException`...) her durumda fırlar.
+
+> [!NOTE]
+> 6.3.0 öncesinde iç lambdalardaki üye erişimleri de korunuyor, buna karşılık birden çok uzantı metodundan oluşan zincirlerde (`s.Lines.Where(...).Select(...)`) `ArgumentNullException` oluşabiliyordu. Kural 6.3.0'da AutoMapper ile eşitlendi; bkz. [Sürüm Notları](./changelog.md).
 
 ### Bağlam alan MapFrom
 

@@ -127,6 +127,7 @@ Açık eşleme kayıtlarını (`ReverseMap` ile üretilenler ve ilk kullanımda 
 | --- | --- |
 | `IVeloxDiagnosticsSink? DiagnosticsSink { get; }` | Etkin teşhis hedefi (`cfg.DiagnosticsSink` veya `ILoggerFactory` üzerinden oluşturulan). |
 | `bool IgnoreNullValues { get; }` | `cfg.PatchMapping.IgnoreNullValues` değeri. |
+| `bool CreateMissingTypeMaps { get; }` | `cfg.CreateMissingTypeMaps` değeri; `false` ise katı kip açıktır. |
 | `int MaxMappingDepth { get; }` | `cfg.MaxMappingDepth` değeri; `0` ise sınır yoktur. |
 
 ## Yapılandırma seçenekleri (cfg)
@@ -196,6 +197,7 @@ var config = new MapperConfiguration(cfg =>
 | Üye | Açıklama |
 | --- | --- |
 | `PatchMapping.IgnoreNullValues` | `true` ise `Map(source, destination)` çağrılarında `null` kaynak değerler hedefe yazılmaz. Bkz. [Null Yönetimi](../null-handling.md#patch-için-null-değerleri-atlamak). |
+| `CreateMissingTypeMaps` | Varsayılan `true`: tanımsız tür çiftleri konvansiyonla kendiliğinden eşlenir. `false` (katı kip): AutoMapper gibi tanımsız nesne çiftinde `VeloxMappingException` fırlatılır, `AssertConfigurationIsValid()` iç içe tanımsız çiftleri bildirir, `ProjectTo`'da sorguya çevrilemeyen üyeler atlanmak yerine hata verir. Bkz. [Davranış Farkları](../behavior-differences.md#1-tanımlanmamış-tür-çiftleri). |
 | `MaxMappingDepth` | Tek bir `Map` çağrısında izin verilen en büyük iç içe eşleme derinliği (kök nesne 1. kat). Aşılırsa `VeloxMappingDepthException` fırlatılır; veri kırpılmaz. Varsayılan `0` (sınır yok); negatif değer `ArgumentOutOfRangeException` fırlatır. Bkz. [Döngüsel Referanslar](../circular-references.md#maxmappingdepth-isteğe-bağlı-sınır). |
 | `DiagnosticsSink` | Teşhis olayları için log hedefi. Bkz. [Teşhis](../diagnostics.md#diagnosticssink). |
 | `NamingConvention` | Taraf bazlı kural verilmemişse her iki tarafa uygulanan isimlendirme kuralı. |

@@ -67,6 +67,22 @@ public class VeloxMapperOptions : IMapperConfigurationExpression
         set => _maxMappingDepth = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), "MaxMappingDepth negatif olamaz; sınırı kapatmak için 0 verin.");
     }
 
+    /// <summary>
+    /// <c>CreateMap</c> ile tanımlanmamış tür çiftlerinin konvansiyonla kendiliğinden eşlenip eşlenmeyeceği.
+    /// Varsayılan: <c>true</c> (VeloxMapper davranışı). <c>false</c> verildiğinde katı kip açılır ve AutoMapper'daki gibi:
+    /// <list type="bullet">
+    /// <item>Tanımsız bir nesne çifti (kök ya da iç içe) eşlenmek istendiğinde <see cref="VeloxMapper.Exceptions.VeloxMappingException"/> fırlatılır.</item>
+    /// <item><c>AssertConfigurationIsValid()</c> iç içe tanımsız çiftleri de bildirir.</item>
+    /// <item><c>ProjectTo</c> içinde sorguya çevrilemeyen (resolver/converter/fonksiyon kurallı) ve aynı adlı kaynak üyesi
+    /// bulunmayan bir üye atlanmaz; <see cref="VeloxMapper.Exceptions.VeloxProjectionException"/> fırlatılır.</item>
+    /// </list>
+    /// </summary>
+    /// <remarks>
+    /// Atanabilir türler, koleksiyonlar, sözlükler, enum ve yerleşik dönüşümler ile sözlük/<c>ExpandoObject</c> eşlemeleri
+    /// tanım gerektirmez. Ad, AutoMapper 8.x ve öncesindeki aynı anlamlı ayardan gelir.
+    /// </remarks>
+    public bool CreateMissingTypeMaps { get; set; } = true;
+
     /// <summary>İfade üretimi ve teşhis olayları için isteğe bağlı log hedefi.</summary>
     public IVeloxDiagnosticsSink? DiagnosticsSink { get; set; }
 

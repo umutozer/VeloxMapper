@@ -80,6 +80,16 @@ CreateMap<BankTransfer, BankTransferDto>().IncludeBase<Payment, PaymentDto>();
 
 `IncludeBase` ile tanımlanan türetilmiş eşleme, taban üzerinden yapılan polimorfik çağrılarda da (`Map<Payment, PaymentDto>(cardPayment)`) otomatik olarak seçilir; ayrıca `Include` yazmanız gerekmez.
 
+Polimorfik yönlendirme kaynağın çalışma zamanı türüne göre yapılır. Kaynak türü aynı olan iki eşleme arasında (`IncludeBase` yalnızca üye kurallarını devralmak için kullanıldığında) yönlendirme olmaz; istenen hedef türü döner:
+
+```csharp
+CreateMap<User, UserListDto>();
+CreateMap<User, UserDto>().IncludeBase<User, UserListDto>(); // UserDto : UserListDto
+
+mapper.Map<UserListDto>(user); // UserListDto (UserDto değil)
+mapper.Map<UserDto>(user);     // UserDto; UserListDto kuralları devralınır
+```
+
 ## IncludeAllDerived
 
 Tüm türetilmiş eşlemeleri tek tek yazmak yerine taban eşlemede `IncludeAllDerived()` çağırın. Yapılandırmadaki, kaynak ve hedef türü tabandan türeyen tüm eşlemeler dahil edilir:

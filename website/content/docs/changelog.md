@@ -9,6 +9,38 @@ order: 30
 
 Bu sayfa VeloxMapper sürümleri arasındaki değişiklikleri listeler. Sürüm numaraları [Semantic Versioning](https://semver.org) kurallarını izler: ana sürüm değişikliği kırıcı değişiklik içerir.
 
+## 6.3.0 — 2026-12-25
+
+AutoMapper ile davranış farklarını kapatan sürüm. Farklar, gerçek bir uygulamanın eşlemeleri AutoMapper 14.0.0 ve VeloxMapper ile yan yana koşturularak ölçüldü; aşağıdaki her madde iki kütüphanede aynı girdiyle doğrulandı. Genel API'de kırıcı değişiklik yoktur, ancak düzeltmeler eşleme sonuçlarını değiştirir; yükseltmeden önce "Davranış değişiklikleri" bölümünü okuyun.
+
+### Davranış değişiklikleri (AutoMapper ile eşitlendi)
+
+- **`MapFrom` ifadelerinde null güvenliği:** Kural AutoMapper ile aynı oldu. Kaynaktan başlayan üye / metot zinciri (`s.A.B`, `s.Title.ToUpper()`, `s.Items.Count(...)`, `s.Items.Where(...).Select(...)`) halka halka denetlenir; bir halka `null` ise sonuç varsayılan değerdir. Zincir olmayan ifadelerde (`s.A.Name + s.B.Name`, `int.Parse(s.Title)`, koşullu ifadeler) `NullReferenceException` ve `ArgumentNullException` yakalanıp varsayılan değere çevrilir. Etkisi:
+  - Birden çok uzantı metodundan oluşan zincirlerde kaynak koleksiyon `null` iken oluşan `ArgumentNullException` giderildi.
+  - `s.A.Name + "-" + s.B.Name` gibi ifadelerde `A` `null` ise sonuç artık `null` (önceden `"-b"`); `s.Task.Count + 1` sonucu `0` (önceden `1`).
+  - **İç lambdalar artık korunmaz:** `s.Items.OrderBy(i => i.Owner.Name)` içinde `Owner` `null` ise `NullReferenceException` fırlar (`VeloxMappingException` içinde). Önceki sürümler `null` yazıyordu.
+- **Boş olabilen hedef:** `MapFrom(s => s.Task.Status)` ya da ad kuralıyla düzleşen `TaskStatus` üyesinde ara nesne `null` ve hedef ifade türünün boş olabilen karşılığıysa (`enum?`, `int?`, `Guid?`) hedef `null` kalır; önceden türün varsayılanı (`0`, `Guid.Empty`) yazılıyordu. Mevcut hedefe eşlemede dolu değer `null` olur.
+- **`Include` / `IncludeBase`, kaynak tür aynı:** `CreateMap<User, UserDto>().IncludeBase<User, UserListDto>()` tanımında `Map<UserListDto>(user)` artık `UserListDto` döndürür (önceden `UserDto`). Türetilmiş eşlemeye yalnızca kaynağın çalışma zamanı türü daha türetilmişse gidilir.
+- **`ReverseMap`:** Ad kuralıyla düzleşen bir üyeye (`CompanyName ← Company.Name`) ileri yönde özel değer kaynağı verilmiş olsa da (koşullu `MapFrom`, resolver, fonksiyon) ters yönde iç nesne kurulup alan yazılır. Önceden yalnızca özel kural yokken yapılıyordu.
+- **`ProjectTo`, çözücülü üye:** Resolver / converter / fonksiyon kurallı bir üyenin hedef adıyla eşleşen bir kaynak üye varsa o üye yansıtılır; önceden üye atlanıp varsayılan değerde kalıyordu.
+- **`ProjectTo`, iç içe DTO:** Kaynağı `NULL` olan iç içe DTO, `EnableNullPropagationForQueryMapping = false` iken de `null` döner; önceden "Nullable object must have a value" hatası oluşuyordu.
+
+### Eklenenler
+
+- **`cfg.CreateMissingTypeMaps`** (varsayılan `true`): `false` verildiğinde katı kip açılır ve tanımsız tür çiftleri AutoMapper gibi hata verir (kök ve iç içe; `VeloxMappingException`), `AssertConfigurationIsValid()` iç içe tanımsız çiftleri bildirir, `ProjectTo`'da sorguya çevrilemeyen ve aynı adlı kaynak üyesi olmayan üyeler atlanmak yerine `VeloxProjectionException` fırlatır. Etkin değer `MapperConfiguration.CreateMissingTypeMaps` ile okunur. Bkz. [Davranış Farkları](./behavior-differences.md#1-tanımlanmamış-tür-çiftleri).
+
+### Düzeltilenler
+
+- **`ProjectTo`, null yayılımı açıkken çevrilemeyen sorgu:** İç içe projeksiyonda koleksiyon üzerinde `Where` / `Select` / `Count` içeren bir `MapFrom` (ör. `s.Tasks.Where(t => t.IsActive).Select(...).Average()`), koleksiyon gezinmesi null koşuluna sarıldığı için EF Core'da "The LINQ expression ... could not be translated" hatası veriyordu. Sonucu koleksiyon olan zincirler artık sarılmaz.
+
+### Bilinçli bırakılan farklar
+
+- Varsayılan kipte tanımsız tür çiftleri kendiliğinden eşlenir ve `ProjectTo`'da çevrilemeyen üyeler atlanır (AutoMapper hata verir). İkisi de `CreateMissingTypeMaps = false` ile AutoMapper davranışına geçer.
+
+### Yükseltme
+
+Paket sürümünü 6.3.0'a güncelleyin. `MapFrom` ifadelerinin iç lambdalarında `null` olabilen nesnelere erişiyorsanız (`i => i.Owner.Name`) açık bir null denetimi ekleyin.
+
 ## 6.2.0 — 2026-12-25
 
 Güvenlik sürümü. Çok derin iç içe veri artık süreci düşürmez. Genel API'de kırıcı değişiklik yoktur; `MaxDepth` ile ilgili üç hata düzeltmesi davranışı değiştirir (aşağıda).

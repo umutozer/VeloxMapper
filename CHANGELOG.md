@@ -5,6 +5,38 @@ Ayrıntılı sürüm notları: https://veloxmapper-website.netlify.app/docs/chan
 
 ---
 
+## [6.3.0] - 2026-12-25
+
+AutoMapper 14.0.0 ile davranış farklarını kapatır (aynı girdiler iki kütüphanede yan yana koşturularak doğrulandı).
+Genel API'de kırıcı değişiklik yoktur; düzeltmeler eşleme sonuçlarını değiştirir.
+
+### Davranış değişiklikleri (AutoMapper ile eşitlendi)
+- `MapFrom` null güvenliği AutoMapper kuralıyla aynı: kaynaktan başlayan üye / metot zinciri halka halka denetlenir; zincir
+  olmayan ifadelerde `NullReferenceException` ve `ArgumentNullException` yakalanıp varsayılana çevrilir. `null` koleksiyon
+  üzerindeki `Where().Select()` zincirlerinde `ArgumentNullException` giderildi; `s.A.Name + "-" + s.B.Name` (A null) artık
+  `null`. **İç lambdalar artık korunmaz:** `OrderBy(i => i.Owner.Name)` içinde `Owner` null ise hata fırlar (önceden `null`).
+- Ara nesne `null` ve hedef ifade türünün boş olabilen karşılığıysa (`enum?`, `int?`, `Guid?`) hedef `null` kalır
+  (önceden türün varsayılanı); ad kuralıyla düzleşen üyelerde ve mevcut hedefe eşlemede de aynı.
+- Kaynak türü aynı olan `Include` / `IncludeBase` tanımlarında yönlendirme yapılmaz: `Map<UserListDto>(user)` taban hedef
+  türünü döndürür.
+- `ReverseMap`: ad kuralıyla düzleşen üyeye özel değer kaynağı verilmiş olsa da ters yönde iç nesne kurulur.
+- `ProjectTo`: çözücülü üyenin aynı adlı kaynak üyesi varsa o yansıtılır (önceden üye atlanıyordu); kaynağı `NULL` olan iç içe
+  DTO null yayılımı kapalıyken de `null` döner.
+
+### Eklenenler
+- `cfg.CreateMissingTypeMaps` (varsayılan `true`); `false` = katı kip: tanımsız tür çifti `VeloxMappingException`,
+  `AssertConfigurationIsValid()` iç içe tanımsız çiftleri bildirir, `ProjectTo`'da çevrilemeyen üye `VeloxProjectionException`.
+
+### Düzeltilenler
+- Null yayılımı açıkken iç içe projeksiyonda koleksiyon üzerinde `Where` / `Select` / `Count` içeren `MapFrom`, EF Core'da
+  "could not be translated" hatası veriyordu.
+
+### Bilinçli bırakılan farklar
+- Varsayılan kipte tanımsız tür çiftleri kendiliğinden eşlenir ve `ProjectTo`'da çevrilemeyen üyeler atlanır; ikisi de
+  `CreateMissingTypeMaps = false` ile AutoMapper davranışına geçer.
+
+---
+
 ## [6.2.0] - 2026-12-25
 
 Güvenlik sürümü. Genel API'de kırıcı değişiklik yoktur.

@@ -58,7 +58,12 @@ internal static class ReverseMapBuilder
         var forwardSourceMembers = GetReadableMembers(forward.SourceType).Select(m => m.Name).ToList();
         foreach (var destinationMember in GetReadableMembers(forward.DestinationType))
         {
-            if (forward.MemberRules.TryGetValue(destinationMember.Name, out var existing) && (existing.IsIgnored || existing.HasValueSource)) continue;
+            // AutoMapper davranışı: ileri yönde üyeye özel bir değer kaynağı (koşullu MapFrom, resolver, fonksiyon...) verilmiş olsa
+            // da ad kuralıyla düzleşen üye ters yönde açılır. Yalnızca Ignore edilen üyeler ve MapFrom'u düz bir üye yolu olanlar
+            // (1. adımda o yolla ters çevrilir) atlanır.
+            if (forward.MemberRules.TryGetValue(destinationMember.Name, out var existing) &&
+                (existing.IsIgnored ||
+                 (existing.MapFromExpression != null && MemberChain.TryGetPath(existing.MapFromExpression.Body, existing.MapFromExpression.Parameters[0]) != null))) continue;
             if (forwardSourceMembers.Any(n => string.Equals(n, destinationMember.Name, StringComparison.OrdinalIgnoreCase))) continue;
 
             var path = ResolveUnflatteningPath(forward.SourceType, destinationMember.Name);

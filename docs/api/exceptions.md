@@ -61,7 +61,7 @@ Eşleme sırasında oluşan beklenmeyen bir hata, tür çifti ve üye bilgisiyle
 VeloxMappingException: Eşleştirme hatası: Order -> OrderDto (üye: CustomerName). NullReferenceException: Object reference not set to an instance of an object.
 ```
 
-`MapFrom` ifadelerindeki ara üyeler null-güvenli olduğu için bu hata genellikle fonksiyon tabanlı `MapFrom`, resolver veya converter içindeki koddan gelir.
+`MapFrom` ifadelerinde kaynaktan başlayan zincirler null-güvenli olduğu için bu hata genellikle fonksiyon tabanlı `MapFrom`, resolver veya converter içindeki koddan ya da bir `MapFrom` ifadesinin iç lambdasından (`s.Lines.OrderBy(l => l.Owner.Name)`) gelir. Katı kipte (`cfg.CreateMissingTypeMaps = false`) tanımsız bir tür çifti de bu istisnayı fırlatır.
 
 AutoMapper karşılığı: `AutoMapperMappingException`.
 

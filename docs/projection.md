@@ -153,7 +153,7 @@ Bir `MapFrom` ifadesinin SQL'e çevrilip çevrilemeyeceğine VeloxMapper değil,
 
 ### Atlanan üyeler ve uyarılar
 
-Resolver, value converter veya fonksiyon tabanlı `MapFrom` kullanan bir üye projeksiyondan çıkarılır; hedefte varsayılan değerini alır. AutoMapper bu durumda hata fırlatır; VeloxMapper sorguyu çalıştırır ve [teşhis hedefine](./diagnostics.md#diagnosticssink) bir uyarı yazar:
+Resolver, value converter veya fonksiyon tabanlı `MapFrom` kullanan bir üye sorguya çevrilemez. Hedef üyeyle ad kuralıyla eşleşen bir kaynak üye varsa (ör. hedef `Picture`, kaynak `Picture`) kural yok sayılır ve o üye yansıtılır (AutoMapper ile aynı). Böyle bir kaynak üye yoksa üye projeksiyondan çıkarılır ve hedefte varsayılan değerini alır. AutoMapper bu durumda hata fırlatır; VeloxMapper sorguyu çalıştırır ve [teşhis hedefine](./diagnostics.md#diagnosticssink) bir uyarı yazar (katı kipte, `cfg.CreateMissingTypeMaps = false`, `VeloxProjectionException` fırlatılır):
 
 ```text
 ProjectTo: 'Segment' üyesi özel resolver/converter kullandığı için projeksiyona dahil edilmedi.
@@ -238,6 +238,11 @@ AddressCity = IIF((source.Address == null), default(String), source.Address.City
 
 Null kontrolü yalnızca ara navigasyon üyeleri için üretilir. Koleksiyon üyeleri (`Lines`, `Tags`) projeksiyonda doğrudan `Select(...).ToList()` ile okunur; ilişkisel sağlayıcılarda koleksiyon navigasyonları hiçbir zaman `null` olmadığından bu yeterlidir. Bellek içi (InMemory) sağlayıcı veya JSON kolonlarından gelen `null` bir ilkel koleksiyon (`List<string>? Tags = null`) projeksiyonda `ArgumentNullException` üretebilir; bu durumda kaynak üyeyi boş koleksiyonla başlatın veya `MapFrom(s => s.Tags ?? new List<string>())` kullanın.
 
+İki durum bu ayardan bağımsızdır:
+
+- İç içe bir DTO'nun kaynağı (`Work.Ticket`) `NULL` ise DTO üyesi her zaman `null` yansıtılır (AutoMapper ile aynı).
+- Sonucu koleksiyon olan bir zincir (`s.Ticket.Works`) null kontrolüne sarılmaz; böylece üzerindeki `Where`, `Select`, `Count` çağrıları iç içe projeksiyonlarda da SQL'e çevrilir. 6.3.0 öncesinde bu durum "could not be translated" hatasına yol açıyordu.
+
 Bu davranış `EnableNullPropagationForQueryMapping` ayarıyla yönetilir ve VeloxMapper'da varsayılan olarak açıktır (AutoMapper'da kapalıdır). Global olarak veya profil bazında kapatabilirsiniz:
 
 ```csharp
@@ -315,6 +320,6 @@ Projeksiyon ifadesinin kendisini görmek için `query.Expression.ToString()` kul
 | `EnableNullPropagationForQueryMapping` varsayılanı | `false` | `true` |
 | Rekürsif model, `MaxDepth` yok | Derin/sonsuz ifade | `VeloxProjectionException` |
 | `query.ProjectTo<T>(mapper)` kısayolu | Yok | Var |
-| Polimorfik projeksiyon (`Include`) | Desteklenir | 6.2.0'da desteklenmez |
+| Polimorfik projeksiyon (`Include`) | Desteklenir | 6.3.0'da desteklenmez |
 
 Tüm farklar için [Davranış Farkları](./behavior-differences.md) sayfasına bakın.

@@ -66,7 +66,7 @@ cfg.CreateMap<Order, OrderDto>()
 
 ### Açık yol tanımlama
 
-Konvansiyona uymayan adlar için `MapFrom` ile yolu açıkça yazın. İfade gövdesindeki ara üyeler de null-güvenli okunur:
+Konvansiyona uymayan adlar için `MapFrom` ile yolu açıkça yazın. İfade gövdesindeki ara üyeler de null-güvenli okunur (ayrıntı: [Üye Yapılandırma](./member-configuration.md)):
 
 ```csharp
 cfg.CreateMap<Order, OrderDto>()

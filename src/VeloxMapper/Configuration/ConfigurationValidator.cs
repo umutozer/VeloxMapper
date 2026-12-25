@@ -130,6 +130,13 @@ internal sealed class ConfigurationValidator
 
     private static void CheckConvertible(Type sourceType, Type destinationType, string memberName, BuildScope scope, ProfileMap profile, List<string> errors)
     {
+        if (ExpressionBuilder.FindMissingTypeMap(sourceType, destinationType, scope.Config) is { } missing)
+        {
+            errors.Add($"'{memberName}': {Describe(missing.Source)} -> {Describe(missing.Destination)} için eşleme tanımı yok (CreateMissingTypeMaps kapalı). " +
+                       $"CreateMap<{Describe(missing.Source)}, {Describe(missing.Destination)}>() ekleyin.");
+            return;
+        }
+
         try
         {
             var mapped = ExpressionBuilder.MapValue(Expression.Parameter(sourceType, "value"), destinationType, null, scope, profile, null, inlineTypeMap: false);

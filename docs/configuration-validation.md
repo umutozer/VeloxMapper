@@ -175,7 +175,9 @@ config.AssertConfigurationIsValid("Raporlama"); // CreateProfile("Raporlama", ..
 | Hedef türü basit tür olan eşlemeler (`CreateMap<int, string>()`) | Üye listesi yoktur. |
 | `CreateMap` ile tanımlanmamış, konvansiyonla örtük eşlenen tür çiftleri | Kayıt yoktur; yalnızca açık eşlemelerin üyeleri denetlenir. |
 
-Son madde AutoMapper'dan önemli bir farktır: AutoMapper, `CreateMap` tanımı olmayan iç içe bir tür çifti için "Missing type map" hatası verir; VeloxMapper bu çifti konvansiyonla eşler ve doğrulama bunu hata saymaz. İç içe türlerin de doğrulanmasını istiyorsanız onlar için açık `CreateMap` tanımları yazın. Bkz. [Davranış Farkları](./behavior-differences.md).
+Katı kipte (`cfg.CreateMissingTypeMaps = false`) son madde geçerli değildir: iç içe tanımsız çiftler `'Lines': OrderLine -> OrderLineDto için eşleme tanımı yok` biçiminde bildirilir.
+
+Varsayılan kipte son madde AutoMapper'dan önemli bir farktır: AutoMapper, `CreateMap` tanımı olmayan iç içe bir tür çifti için "Missing type map" hatası verir; VeloxMapper bu çifti konvansiyonla eşler ve doğrulama bunu hata saymaz. İç içe türlerin de doğrulanmasını istiyorsanız onlar için açık `CreateMap` tanımları yazın. Bkz. [Davranış Farkları](./behavior-differences.md).
 
 ## Yapılandırma oluşturulurken alınan hatalar
 

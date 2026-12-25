@@ -174,13 +174,22 @@ internal static class ExpressionBuilder
         // 8. Karmaşık tür → karmaşık tür
         if (IsComplex(sourceType) && IsComplex(destinationType) || registration != null)
         {
+            if (registration == null && !config.CreateMissingTypeMaps)
+            {
+                // Katı kip (AutoMapper davranışı): tanımsız çift ancak gerçekten eşlenmek istendiğinde hata verir; bu yüzden
+                // iç içe kullanım çalışma zamanı çağrısına bırakılır (boş liste / null iç nesne hata vermez).
+                if (inlineTypeMap || scope.IsProjection) throw MissingTypeMap(sourceType, destinationType, scope.IsProjection);
+                return RuntimeCall(value, destinationType, existing, scope, profile, allowNull);
+            }
+
             if (inlineTypeMap) return BuildTypeMap(value, registration, destinationType, existing, scope);
 
             if (scope.IsProjection)
             {
                 var projected = BuildTypeMap(value, registration, destinationType, null, scope);
                 if (projected is ConstantExpression) return projected;
-                return ExpressionUtil.CanBeNull(sourceType) && profile.EnableNullPropagationForQueryMapping && value is not ParameterExpression
+                // İç içe nesne, null yayılımı ayarından bağımsız olarak null denetimiyle yansıtılır (AutoMapper davranışı)
+                return ExpressionUtil.CanBeNull(sourceType) && value is not ParameterExpression
                     ? Expression.Condition(ExpressionUtil.IsNull(value), Expression.Default(destinationType), projected)
                     : projected;
             }
@@ -191,6 +200,52 @@ internal static class ExpressionBuilder
             }
 
             return RuntimeCall(value, destinationType, existing, scope, profile, allowNull);
+        }
+
+        return null;
+    }
+
+    private static VeloxException MissingTypeMap(Type sourceType, Type destinationType, bool projection)
+    {
+        var message = $"Eşleme tanımı eksik (missing type map): {sourceType.FullName} -> {destinationType.FullName}. " +
+                      $"CreateMissingTypeMaps kapalı olduğu için tanımsız tür çiftleri kendiliğinden eşlenmez; CreateMap<{sourceType.Name}, {destinationType.Name}>() ekleyin.";
+        return projection ? new VeloxProjectionException(message) : new VeloxMappingException(message);
+    }
+
+    /// <summary>
+    /// Katı kipte (<c>CreateMissingTypeMaps = false</c>) bir değer dönüşümünün gerektirdiği ilk tanımsız nesne çiftini döndürür
+    /// (koleksiyon öğeleri, sözlük değerleri ve Nullable içi dahil); tanım eksiği yoksa <c>null</c>.
+    /// </summary>
+    internal static (Type Source, Type Destination)? FindMissingTypeMap(Type sourceType, Type destinationType, MapperConfiguration config)
+    {
+        if (config.CreateMissingTypeMaps) return null;
+        for (var depth = 0; depth < 16; depth++)
+        {
+            if (config.FindRegistration(sourceType, destinationType) != null) return null;
+
+            var sourceIsCollection = CollectionExpressionHelper.IsCollectionType(sourceType);
+            var destinationIsCollection = CollectionExpressionHelper.IsCollectionType(destinationType);
+            if (!(sourceIsCollection && destinationIsCollection) && destinationType.IsAssignableFrom(sourceType)) return null;
+
+            if (CollectionExpressionHelper.TryGetDictionaryTypes(destinationType, out _, out var destinationValue) &&
+                CollectionExpressionHelper.TryGetDictionaryTypes(sourceType, out _, out var sourceValue))
+            {
+                (sourceType, destinationType) = (sourceValue, destinationValue);
+                continue;
+            }
+
+            if (sourceIsCollection && destinationIsCollection)
+            {
+                (sourceType, destinationType) = (CollectionExpressionHelper.GetCollectionElementType(sourceType)!, CollectionExpressionHelper.GetCollectionElementType(destinationType)!);
+                continue;
+            }
+
+            if (Nullable.GetUnderlyingType(sourceType) is { } sourceUnderlying) { sourceType = sourceUnderlying; continue; }
+            if (Nullable.GetUnderlyingType(destinationType) is { } destinationUnderlying) { destinationType = destinationUnderlying; continue; }
+
+            if (IsDictionarySource(sourceType) && IsComplex(destinationType)) return null;
+            if (IsComplex(sourceType) && !IsDictionarySource(sourceType) && IsObjectDictionaryDestination(destinationType)) return null;
+            return IsComplex(sourceType) && IsComplex(destinationType) ? (sourceType, destinationType) : null;
         }
 
         return null;
@@ -313,7 +368,10 @@ internal static class ExpressionBuilder
 
     private static IEnumerable<(Type DerivedSource, Type DerivedDestination)> ApplicableIncludes(Type sourceType, MappingRegistration registration, Type destinationType)
         => registration.IncludedDerivedTypes
-            .Where(t => sourceType.IsAssignableFrom(t.DerivedSource) && destinationType.IsAssignableFrom(t.DerivedDestination) &&
+            // Yalnızca kaynağın çalışma zamanı türü eşlemenin kaynak türünden daha türetilmiş olabiliyorsa yönlendirilir
+            // (AutoMapper davranışı): kaynak türü aynı olan Include/IncludeBase tanımları hedef türünü değiştirmez.
+            .Where(t => t.DerivedSource != registration.SourceType &&
+                        sourceType.IsAssignableFrom(t.DerivedSource) && destinationType.IsAssignableFrom(t.DerivedDestination) &&
                         !(t.DerivedSource == sourceType && t.DerivedDestination == destinationType));
 
     /// <summary>
@@ -560,7 +618,7 @@ internal static class ExpressionBuilder
             var ctorRule = registration?.CtorParamRules.FirstOrDefault(r => string.Equals(r.ParameterName, parameter.Name, StringComparison.OrdinalIgnoreCase));
             if (ctorRule?.MapFromExpression != null)
             {
-                raw = NullSafe(ExpressionUtil.ReplaceParameter(ctorRule.MapFromExpression, source), scope, profile);
+                raw = NullSafe(ctorRule.MapFromExpression, source, scope, profile, parameter.ParameterType);
             }
             else if (ctorRule?.MapFromFunc != null && scope.Context != null)
             {
@@ -568,12 +626,12 @@ internal static class ExpressionBuilder
             }
             else if (registration != null && TryFindMemberRule(registration, parameter.Name!, out var memberRule) && memberRule.MapFromExpression != null && !memberRule.IsIgnored)
             {
-                raw = NullSafe(ExpressionUtil.ReplaceParameter(memberRule.MapFromExpression, source), scope, profile);
+                raw = NullSafe(memberRule.MapFromExpression, source, scope, profile, parameter.ParameterType);
             }
             else
             {
                 var convention = ConventionResolver.Resolve(source, parameter.Name!, profile, registration, scope.Config);
-                if (convention != null) raw = NullSafe(convention, scope, profile);
+                if (convention != null) raw = NullSafe(convention, source, scope, profile, parameter.ParameterType);
             }
 
             Expression? value = raw == null ? null : MapValue(raw, parameter.ParameterType, null, scope, profile, null, inlineTypeMap: false);
@@ -739,7 +797,7 @@ internal static class ExpressionBuilder
                 var instance = ServiceInstance(rule.MemberValueResolverInstance, resolverType, iface, context);
                 var args = iface.GetGenericArguments();
                 var sourceMember = rule.SourceMemberForResolver != null
-                    ? NullSafe(ExpressionUtil.ReplaceParameter(rule.SourceMemberForResolver, source), scope, profile)
+                    ? NullSafe(rule.SourceMemberForResolver, source, scope, profile, null)
                     : ConventionResolver.Resolve(source, memberName, profile, registration, scope.Config) ?? Expression.Default(args[2]);
                 var sourceMemberValue = MapValue(sourceMember, args[2], null, scope, profile, null, inlineTypeMap: false) ?? CoerceValue(sourceMember, args[2]);
                 return Expression.Call(instance, iface.GetMethod("Resolve")!,
@@ -750,11 +808,12 @@ internal static class ExpressionBuilder
             {
                 var converterType = rule.ValueConverter?.GetType() ?? rule.ValueConverterType!;
                 var sourceMember = rule.ValueConverterSourceMember != null
-                    ? NullSafe(ExpressionUtil.ReplaceParameter(rule.ValueConverterSourceMember, source), scope, profile)
-                    : ConventionResolver.Resolve(source, memberName, profile, registration, scope.Config);
+                    ? NullSafe(rule.ValueConverterSourceMember, source, scope, profile, null)
+                    : ConventionResolver.Resolve(source, memberName, profile, registration, scope.Config) is { } conventionMember
+                        ? NullSafe(conventionMember, source, scope, profile, null)
+                        : null;
                 if (sourceMember == null)
                     throw new VeloxConfigurationException($"'{memberName}' için value converter kaynağı bulunamadı; ConvertUsing(converter, src => src.Member) kullanın.");
-                sourceMember = NullSafe(sourceMember, scope, profile);
 
                 var iface = ExtensibilityTypes.FindInterface(converterType, ExtensibilityTypes.ValueConverters, args => args[0].IsAssignableFrom(sourceMember.Type))
                             ?? ExtensibilityTypes.FindInterface(converterType, ExtensibilityTypes.ValueConverters)
@@ -778,18 +837,32 @@ internal static class ExpressionBuilder
 
         if (rule?.MapFromExpression != null)
         {
-            return NullSafe(ExpressionUtil.ReplaceParameter(rule.MapFromExpression, source), scope, profile);
-        }
-
-        if (rule != null && rule.HasValueSource && scope.IsProjection)
-        {
-            // Resolver/converter/fonksiyon kuralları sorguya çevrilemez; ProjectTo'da üye atlanır
-            scope.Config.DiagnosticsSink?.Log($"ProjectTo: '{memberName}' üyesi özel resolver/converter kullandığı için projeksiyona dahil edilmedi.", "Warning");
-            return null;
+            return NullSafe(rule.MapFromExpression, source, scope, profile, destinationAccess.Type);
         }
 
         var convention = ConventionResolver.Resolve(source, memberName, profile, registration, scope.Config);
-        return convention == null ? null : NullSafe(convention, scope, profile);
+
+        if (rule != null && rule.HasValueSource && scope.IsProjection)
+        {
+            // Resolver/converter/fonksiyon kuralları sorguya çevrilemez. AutoMapper gibi: hedef üyeyle ad kuralıyla eşleşen
+            // bir kaynak üye varsa o yansıtılır; yoksa üye atlanır (katı kipte hata).
+            if (convention == null)
+            {
+                if (!scope.Config.CreateMissingTypeMaps)
+                {
+                    throw new VeloxProjectionException(
+                        $"{source.Type.Name} -> {dest.Type.Name}: '{memberName}' üyesi özel resolver/converter kullandığı için sorguya çevrilemiyor ve " +
+                        "aynı adlı bir kaynak üye de yok. İfade tabanlı MapFrom(s => ...) kullanın veya üyeyi Ignore() ile dışarıda bırakın.");
+                }
+
+                scope.Config.DiagnosticsSink?.Log($"ProjectTo: '{memberName}' üyesi özel resolver/converter kullandığı için projeksiyona dahil edilmedi.", "Warning");
+                return null;
+            }
+
+            scope.Config.DiagnosticsSink?.Log($"ProjectTo: '{memberName}' üyesinin özel resolver/converter kuralı sorguya çevrilemediği için aynı adlı kaynak üye yansıtıldı.", "Debug");
+        }
+
+        return convention == null ? null : NullSafe(convention, source, scope, profile, destinationAccess.Type);
     }
 
     private static Expression ServiceInstance(object? instance, Type implementationType, Type interfaceType, ParameterExpression context)
@@ -821,10 +894,24 @@ internal static class ExpressionBuilder
         }
     }
 
-    private static Expression NullSafe(Expression expression, BuildScope scope, ProfileMap profile)
+    /// <summary>Bir <c>MapFrom</c> (veya benzeri) lambda ifadesini kaynağa bağlar ve null güvenli hale getirir.</summary>
+    private static Expression NullSafe(LambdaExpression lambda, Expression source, BuildScope scope, ProfileMap profile, Type? destinationType)
+    {
+        if (scope.IsProjection)
+        {
+            var projected = ExpressionUtil.ReplaceParameter(lambda, source);
+            return profile.EnableNullPropagationForQueryMapping ? NullSafetyVisitor.Apply(projected, forProjection: true) : projected;
+        }
+
+        var guarded = MapFromNullCheck.Apply(lambda.Body, lambda.Parameters[0], destinationType, catchNullErrors: true);
+        return ExpressionUtil.ReplaceParameter(ReferenceEquals(guarded, lambda.Body) ? lambda : Expression.Lambda(guarded, lambda.Parameters), source);
+    }
+
+    /// <summary>Ad kuralıyla çözülen (kaynak nesneden başlayan) bir ifadeyi null güvenli hale getirir.</summary>
+    private static Expression NullSafe(Expression expression, Expression source, BuildScope scope, ProfileMap profile, Type? destinationType)
     {
         if (scope.IsProjection) return profile.EnableNullPropagationForQueryMapping ? NullSafetyVisitor.Apply(expression, forProjection: true) : expression;
-        return NullSafetyVisitor.Apply(expression);
+        return MapFromNullCheck.Apply(expression, source, destinationType, catchNullErrors: false);
     }
 
     private static Expression SubstituteConstant(object? value, Type memberType)

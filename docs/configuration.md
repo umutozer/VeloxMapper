@@ -154,6 +154,7 @@ Birleştirme kuralları AutoMapper ile aynıdır:
 | --- | --- | --- |
 | `AllowNullDestinationValues` | `true` | `false` ise null kaynak nesne için hedefte boş bir nesne oluşturulur. |
 | `AllowNullCollections` | `false` | `false` ise null kaynak koleksiyon boş koleksiyona eşlenir; `true` ise null kalır. |
+| `CreateMissingTypeMaps` (yalnızca global) | `true` | `false` ise katı kip: tanımsız tür çiftleri AutoMapper gibi hata verir. Bkz. [Davranış Farkları](./behavior-differences.md#1-tanımlanmamış-tür-çiftleri). |
 | `EnableNullPropagationForQueryMapping` | `true` | `ProjectTo` ifadelerinde ara üyeleri null-güvenli okur. AutoMapper'da varsayılan `false`'tur. |
 | `SourceMemberNamingConvention`, `DestinationMemberNamingConvention` | yok | Ad dönüştürme kuralı. Bkz. [Konvansiyonlar](./conventions.md#adlandırma-kuralları). |
 | `RecognizePrefixes`, `RecognizePostfixes` | yok | Kaynak üye adlarındaki ön/son ekleri yok sayar. |

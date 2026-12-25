@@ -16,7 +16,8 @@ Kaynakta `null` olan bir değerin hedefe nasıl yazılacağı hedef üyenin tür
 | `null` | Referans türü (`string`, sınıf) | `null` |
 | `null` | Koleksiyon (`List<T>`, dizi, `IEnumerable<T>`...) | Boş koleksiyon |
 | `null` (`int?`) | Değer türü (`int`) | Varsayılan değer (`0`) |
-| `null` iç nesne yolu (`s.Customer.Name`, `Customer` null) | Herhangi | Hedef türün varsayılan değeri; `NullReferenceException` oluşmaz |
+| `null` iç nesne yolu (`s.Customer.Name`, `Customer` null) | Referans türü veya değer türü (`int`) | Varsayılan değer (`null` / `0`); `NullReferenceException` oluşmaz |
+| `null` iç nesne yolu (`s.Task.Count`, `Task` null) | Aynı türün boş olabilen karşılığı (`int?`, `enum?`, `Guid?`) | `null` (mevcut hedefe eşlemede dolu değer de `null` olur) |
 
 Kök nesne için de aynı kurallar geçerlidir: `mapper.Map<OrderDto>(null)` `null`, `mapper.Map<List<OrderDto>>(null)` boş liste döndürür. `Map(source, destination)` çağrısında `source` `null` ise hedef değiştirilmeden döner.
 

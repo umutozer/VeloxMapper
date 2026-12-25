@@ -27,6 +27,7 @@ Bu tanım iki eşleme oluşturur: `Customer → CustomerDto` ve `CustomerDto →
 | `MapFrom(s => s.FirstName)` (tek üye) | `FirstName ← FullName` |
 | `MapFrom(s => s.Address.City)` (üye zinciri) | `ForPath(d => d.Address.City, ...)` kuralına dönüşür |
 | Flattening (`AddressCity ← Address.City`) | Unflattening: `Address.City ← AddressCity` |
+| Ad kuralıyla düzleşen üyeye özel değer kaynağı verilmişse (koşullu `MapFrom`, resolver, fonksiyon) | Yine unflattening: `Address.City ← AddressCity`. Yalnızca `Ignore` edilen üye ters çevrilmez. |
 | `Include` / `IncludeBase` | Tür çiftleri yer değiştirerek korunur |
 | `ConvertUsingEnumMapping` içindeki `MapValue` eşlemeleri | Ters çevrilir |
 | `MaxDepth`, `PreserveReferences` | Korunur |

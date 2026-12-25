@@ -18,7 +18,7 @@ public static class VeloxVersion
     /// Major versiyon değişikliği = breaking change.
     /// NuGet paket sürümü ile senkron tutulmalıdır.
     /// </summary>
-    public const string Current = "6.2.0";
+    public const string Current = "6.3.0";
 
     /// <summary>
     /// Plan raporu şema sürümü.

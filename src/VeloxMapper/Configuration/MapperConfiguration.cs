@@ -85,6 +85,7 @@ public sealed class MapperConfiguration : IConfigurationProvider
 
         IgnoreNullValues = options.PatchMapping.IgnoreNullValues;
         MaxMappingDepth = options.MaxMappingDepth;
+        CreateMissingTypeMaps = options.CreateMissingTypeMaps;
         DiagnosticsSink = options.DiagnosticsSink ?? (loggerFactory != null ? new LoggerDiagnosticsSink(loggerFactory.CreateLogger("VeloxMapper")) : null);
         ServiceCtor = options.ServiceCtor;
         DefaultProfile = ProfileMap.Create(null, options.Global, options.NamingConvention);
@@ -119,6 +120,12 @@ public sealed class MapperConfiguration : IConfigurationProvider
     /// <c>cfg.MaxMappingDepth</c> ile ayarlanır.
     /// </summary>
     public int MaxMappingDepth { get; }
+
+    /// <summary>
+    /// Tanımsız tür çiftlerinin kendiliğinden eşlenip eşlenmediği; <c>false</c> ise katı kip açıktır.
+    /// <c>cfg.CreateMissingTypeMaps</c> ile ayarlanır.
+    /// </summary>
+    public bool CreateMissingTypeMaps { get; }
 
     /// <summary>Teşhis log hedefi.</summary>
     public IVeloxDiagnosticsSink? DiagnosticsSink { get; }

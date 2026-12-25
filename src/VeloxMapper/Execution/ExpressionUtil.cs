@@ -89,9 +89,88 @@ internal static class ExpressionUtil
 }
 
 /// <summary>
-/// <c>MapFrom</c> ifadelerindeki üye zincirlerini null-güvenli hale getirir:
+/// Bellek içi eşlemede (<c>Map</c>) kaynak ifadelerinin null güvenliği. AutoMapper ile aynı kural uygulanır:
+/// <list type="bullet">
+/// <item>İfade, kaynak parametresinden başlayan kesintisiz bir üye / metot zinciriyse (<c>s.A.B</c>, <c>s.Title.ToUpper()</c>,
+/// <c>s.Items.Where(...).Select(...)</c>; uzantı metotlarında zincir ilk bağımsız değişken üzerinden sürer) zincirdeki her ara
+/// halka bir kez değerlendirilir ve <c>null</c> ise sonuç varsayılan değerdir. Hedef, ifade türünün boş olabilen karşılığıysa
+/// (<c>int</c> → <c>int?</c>) varsayılan değer <c>null</c> olur. Zincirdeki metotların bağımsız değişkenlerine (iç lambdalar
+/// dahil) dokunulmaz; oradaki hatalar olduğu gibi fırlar.</item>
+/// <item>İfade böyle bir zincir değilse (koşullu ifade, işleç, statik metot çağrısı...) olduğu gibi çalıştırılır;
+/// <see cref="NullReferenceException"/> ve <see cref="ArgumentNullException"/> yakalanıp ifade türünün varsayılanına çevrilir.</item>
+/// </list>
+/// </summary>
+internal static class MapFromNullCheck
+{
+    /// <param name="expression">Kaynak ifadesi.</param>
+    /// <param name="root">Zincirin başlaması gereken ifade (lambda parametresi ya da kaynak nesne).</param>
+    /// <param name="destinationType">Hedef üye türü (biliniyorsa).</param>
+    /// <param name="catchNullErrors">Zincir olmayan ifadelerde null kaynaklı hatalar yakalansın mı (<c>MapFrom</c> ifadeleri için).</param>
+    internal static Expression Apply(Expression expression, Expression root, Type? destinationType, bool catchNullErrors)
+    {
+        // Yapraktan köke: her halka ve üzerinde çalıştığı hedef
+        var links = new List<Expression>();
+        var current = expression;
+        while (current != root)
+        {
+            var target = current switch
+            {
+                MemberExpression { Expression: { } instance } => instance,
+                MethodCallExpression { Object: { } instance } => instance,
+                MethodCallExpression { Object: null } call when call.Arguments.Count > 0 && call.Method.IsDefined(typeof(ExtensionAttribute), false) => call.Arguments[0],
+                _ => null
+            };
+
+            if (target == null) return catchNullErrors ? CatchNullErrors(expression) : expression;
+            links.Add(current);
+            current = target;
+        }
+
+        links.Reverse(); // kök → yaprak
+        var guarded = false;
+        for (var i = 0; i < links.Count - 1; i++) guarded |= ExpressionUtil.CanBeNull(links[i].Type);
+        if (!guarded) return expression;
+
+        var returnType = destinationType != null && destinationType != expression.Type && Nullable.GetUnderlyingType(destinationType) == expression.Type
+            ? destinationType
+            : expression.Type;
+        return Build(links, 0, root, returnType);
+    }
+
+    private static Expression Build(List<Expression> links, int index, Expression target, Type returnType)
+    {
+        var node = Retarget(links[index], target);
+        if (index == links.Count - 1) return ExpressionUtil.Coerce(node, returnType);
+        if (!ExpressionUtil.CanBeNull(node.Type)) return Build(links, index + 1, node, returnType);
+
+        var variable = Expression.Variable(node.Type, "link" + index);
+        return Expression.Block(returnType, new[] { variable },
+            Expression.Assign(variable, node),
+            Expression.Condition(ExpressionUtil.IsNull(variable), Expression.Default(returnType), Build(links, index + 1, variable, returnType)));
+    }
+
+    private static Expression Retarget(Expression link, Expression target) => link switch
+    {
+        MemberExpression member => member.Update(target),
+        MethodCallExpression { Object: not null } call => call.Update(target, call.Arguments),
+        MethodCallExpression call => call.Update(null, new[] { target }.Concat(call.Arguments.Skip(1))),
+        _ => link
+    };
+
+    private static Expression CatchNullErrors(Expression expression)
+    {
+        if (expression is ConstantExpression || expression is DefaultExpression || expression is ParameterExpression || expression.Type == typeof(void)) return expression;
+        var fallback = Expression.Default(expression.Type);
+        return Expression.TryCatch(expression,
+            Expression.Catch(typeof(NullReferenceException), fallback),
+            Expression.Catch(typeof(ArgumentNullException), fallback));
+    }
+}
+
+/// <summary>
+/// <c>ProjectTo</c> ifadelerindeki üye zincirlerini null-güvenli hale getirir:
 /// <c>s.Customer.Address.City</c> → <c>(s.Customer == null || s.Customer.Address == null) ? null : s.Customer.Address.City</c>.
-/// Üretilen ifade EF Core tarafından SQL'e çevrilebilir.
+/// Üretilen ifade EF Core tarafından SQL'e çevrilebilir. Bellek içi eşlemede <see cref="MapFromNullCheck"/> kullanılır.
 /// </summary>
 internal sealed class NullSafetyVisitor : ExpressionVisitor
 {
@@ -167,6 +246,10 @@ internal sealed class NullSafetyVisitor : ExpressionVisitor
         }
 
         if (checks.Count == 0) return rebuilt;
+
+        // Sonucu koleksiyon olan zincir (ör. iç içe projeksiyonda source.Ticket.Works) bir sorgu kaynağıdır; koşullu ifadeye
+        // sarılırsa üzerindeki Where/Select/Count EF Core tarafından çevrilemez. SQL'de üst nesne null ise koleksiyon zaten boştur.
+        if (!_guardExtensionMethods && CollectionExpressionHelper.IsCollectionType(node.Type)) return rebuilt;
 
         var condition = checks.Aggregate((a, b) => Expression.OrElse(a, b));
         return Expression.Condition(condition, Expression.Default(node.Type), rebuilt);
